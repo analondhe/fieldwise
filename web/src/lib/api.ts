@@ -1,0 +1,107 @@
+// Typed client for the public Fieldwise API. The browser calls /api/*, which Next.js
+// rewrites to the API service (ADR 0015). No private endpoints (ADR 0001).
+
+export type RunState = "pending" | "processing" | "ready_for_review" | "confirmed";
+export type DocumentState = "pending" | "processing" | "done" | "failed";
+
+export interface FieldDefinition {
+  name: string;
+  type: "text";
+  description: string;
+  required?: boolean;
+  pattern?: string | null;
+  allowed_values?: string[] | null;
+}
+
+export interface RunDocument {
+  id: string;
+  filename: string;
+  page_count: number;
+  state: DocumentState;
+  error: string | null;
+}
+
+export interface Run {
+  id: string;
+  state: RunState;
+  created_at: string;
+  updated_at: string;
+  progress: { total: number; completed: number; failed: number };
+  fields: FieldDefinition[];
+  documents: RunDocument[];
+}
+
+export interface ExtractedValue {
+  value: string | null;
+  page: number | null;
+  source_text: string | null;
+}
+
+export interface RunResults {
+  run_id: string;
+  state: RunState;
+  fields: string[];
+  documents: (Omit<RunDocument, "page_count"> & {
+    values: Record<string, ExtractedValue> | null;
+  })[];
+}
+
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+  details?: { index?: number; loc?: (string | number)[]; message: string }[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public body: ApiErrorBody,
+  ) {
+    super(body.message);
+  }
+}
+
+const BASE = "/api";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { cache: "no-store", ...init });
+  } catch {
+    throw new ApiError(0, { code: "network_error", message: "Could not reach the Fieldwise API." });
+  }
+  const text = await response.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // fall through: non-JSON body
+  }
+  if (!response.ok) {
+    const error = (data as { error?: ApiErrorBody } | null)?.error;
+    throw new ApiError(
+      response.status,
+      error ?? { code: "http_error", message: `The API responded with ${response.status}.` },
+    );
+  }
+  return data as T;
+}
+
+export function createRun(files: File[], fields: FieldDefinition[]): Promise<Run> {
+  const form = new FormData();
+  for (const file of files) form.append("files", file);
+  form.append("fields", JSON.stringify(fields));
+  return request<Run>("/v1/runs", { method: "POST", body: form });
+}
+
+export function getRun(runId: string): Promise<Run> {
+  return request<Run>(`/v1/runs/${encodeURIComponent(runId)}`);
+}
+
+export function getResults(runId: string): Promise<RunResults> {
+  return request<RunResults>(`/v1/runs/${encodeURIComponent(runId)}/results`);
+}
+
+export function resultsUrl(runId: string): string {
+  return `${BASE}/v1/runs/${encodeURIComponent(runId)}/results`;
+}

@@ -2,7 +2,68 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: design complete, implementation not started. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **walking skeleton (ticket 01) done**: upload one PDF, define text fields, extract with Claude, see results. Statuses, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+
+## Quick start
+
+Requires Docker and an [Anthropic API key](https://platform.claude.com/).
+
+```bash
+cp .env.example .env          # then set ANTHROPIC_API_KEY
+docker compose up --build
+```
+
+- Web app: http://localhost:3000
+- API: http://localhost:8000 (OpenAPI docs at http://localhost:8000/docs)
+
+Uploaded PDFs and the SQLite database live in `./data/` (git-ignored). Stop with `docker compose down`.
+
+### Environment variables
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | yes | — | Claude API key, read by the Anthropic SDK |
+| `FIELDWISE_MODEL` | no | `claude-sonnet-5-5` | Extraction model, e.g. `claude-haiku-5-5` |
+| `FIELDWISE_DATA_DIR` | no | `data` (`/data` in Docker) | SQLite database and uploaded PDFs |
+
+## API
+
+Everything the web app does goes through this public API ([ADR 0001](docs/adr/0001-api-first.md)). Errors are always `{"error": {"code", "message", "details"?}}`.
+
+| Method & path | What it does |
+|---|---|
+| `POST /v1/runs` | Multipart: `files` (PDF; 1 per run until ticket 05) and `fields` (JSON array of field definitions). Returns `202` with the run, state `pending`. |
+| `GET /v1/runs/{id}` | State (`pending` → `processing` → `ready_for_review`), progress, per-document state and error. Poll this. |
+| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value`, `page`, `source_text`. `409 run_not_ready` until processed. |
+| `GET /health` | Liveness. |
+
+```bash
+curl -s -X POST localhost:8000/v1/runs \
+  -F "files=@invoice.pdf;type=application/pdf" \
+  -F 'fields=[{"name":"invoice_number","type":"text","description":"The invoice number"},
+              {"name":"total","type":"text","description":"Grand total including tax"}]'
+# → {"id": "run_…", "state": "pending", ...}
+curl -s localhost:8000/v1/runs/run_…            # poll until "ready_for_review"
+curl -s localhost:8000/v1/runs/run_…/results
+```
+
+## Development
+
+```bash
+# API (Python 3.12, uv)
+cd api
+uv sync
+uv run pytest                 # API-level tests with the fake model client and a real PDF
+uv run ruff check . && uv run ruff format --check .
+uv run fieldwise              # http://localhost:8000 (needs ANTHROPIC_API_KEY)
+
+# Web (Node 24+)
+cd web
+npm install
+API_URL=http://localhost:8000 npm run dev    # http://localhost:3000
+```
+
+Tests drive the HTTP API only; the model client is the single substitution point ([ADR 0011](docs/adr/0011-testing-and-evals.md)). The test PDF is a sample invoice from [invoice2data](https://github.com/invoice-x/invoice2data) (MIT, fictional data).
 
 ## Why
 
@@ -40,9 +101,10 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 
 | Path | Contents |
 |---|---|
-| `api/` | FastAPI service (planned) |
-| `web/` | Next.js app (planned) |
-| `evals/` | Golden set and eval harness (planned) |
+| `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite), `tests/` |
+| `web/` | Next.js app: new-run and run/results screens |
+| `docker-compose.yml` | Local stack: API + web |
+| `evals/` | Golden set and eval harness (ticket 10; placeholder) |
 | `docs/spec/` | Product spec |
 | `docs/adr/` | Architecture decision records |
 | `docs/GLOSSARY.md` | Domain vocabulary |
@@ -66,23 +128,25 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0011 Testing seams and evals](docs/adr/0011-testing-and-evals.md)
   - [0012 MLflow tracing](docs/adr/0012-mlflow-tracing.md)
   - [0013 Demo replays recorded runs](docs/adr/0013-demo-replays-recorded-runs.md)
+  - [0014 Single worker thread](docs/adr/0014-single-worker-thread.md)
+  - [0015 Web reaches the API through a Next.js rewrite](docs/adr/0015-web-proxies-api.md)
 
 ## Roadmap
 
 **v1 tickets** (see `.scratch/fieldwise-v1/issues/`):
 
-| # | Ticket | Blocked by |
-|---|---|---|
-| 01 | Walking skeleton: one PDF, text fields, end to end | — |
-| 02 | Field definition builder and scalar types | 01 |
-| 03 | Source check and lineage | 02 |
-| 04 | Single automatic retry | 03 |
-| 05 | Multi-document runs | 01 |
-| 06 | Review grid and confirmation | 03, 05 |
-| 07 | Exports and output filter | 06 |
-| 08 | Table field type | 07 |
-| 09 | MLflow tracing and cost | 01 |
-| 10 | Eval harness | 04, 08, 09 |
-| 11 | Demo mode and deployment | 07, 10 |
+| # | Ticket | Blocked by | Status |
+|---|---|---|---|
+| 01 | Walking skeleton: one PDF, text fields, end to end | — | done |
+| 02 | Field definition builder and scalar types | 01 | — |
+| 03 | Source check and lineage | 02 | — |
+| 04 | Single automatic retry | 03 | — |
+| 05 | Multi-document runs | 01 | — |
+| 06 | Review grid and confirmation | 03, 05 | — |
+| 07 | Exports and output filter | 06 | — |
+| 08 | Table field type | 07 | — |
+| 09 | MLflow tracing and cost | 01 | — |
+| 10 | Eval harness | 04, 08, 09 | — |
+| 11 | Demo mode and deployment | 07, 10 | — |
 
 **v2:** agent-suggested fields, saved templates, exceptions-only batch review, Postgres, click-to-source highlighting, relevant-page routing, cross-field rules, OpenTelemetry export, retention policies, invoice reconciliation.

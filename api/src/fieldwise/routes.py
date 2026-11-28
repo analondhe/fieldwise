@@ -1,0 +1,165 @@
+import json
+from typing import Annotated, Any
+
+from fastapi import APIRouter, File, Form, Request, UploadFile
+
+from fieldwise.config import Settings
+from fieldwise.db import Database, RunSnapshot, new_id
+from fieldwise.errors import ApiError
+from fieldwise.fields import parse_field_definitions
+from fieldwise.pdf import UnreadablePdf, page_count
+from fieldwise.storage import Storage
+from fieldwise.worker import Worker
+
+router = APIRouter()
+
+RESULTS_READY_STATES = ("ready_for_review", "confirmed")
+
+
+def _deps(request: Request) -> tuple[Settings, Database, Storage, Worker]:
+    s = request.app.state
+    return s.settings, s.db, s.storage, s.worker
+
+
+def _snapshot(db: Database, run_id: str) -> RunSnapshot:
+    snapshot = db.snapshot(run_id)
+    if snapshot is None:
+        raise ApiError(404, "run_not_found", f"No run with ID {run_id!r}.")
+    return snapshot
+
+
+def _run_view(snapshot: RunSnapshot) -> dict[str, Any]:
+    run, documents = snapshot.run, snapshot.documents
+    return {
+        "id": run["id"],
+        "state": run["state"],
+        "created_at": run["created_at"],
+        "updated_at": run["updated_at"],
+        "progress": {
+            "total": len(documents),
+            "completed": sum(1 for d in documents if d["state"] in ("done", "failed")),
+            "failed": sum(1 for d in documents if d["state"] == "failed"),
+        },
+        "fields": [f.model_dump(mode="json") for f in snapshot.fields],
+        "documents": [
+            {
+                "id": d["id"],
+                "filename": d["filename"],
+                "page_count": d["page_count"],
+                "state": d["state"],
+                "error": d["error"],
+            }
+            for d in documents
+        ],
+    }
+
+
+def _values_view(snapshot: RunSnapshot, document_id: str) -> dict[str, Any]:
+    """Exactly one entry per defined field, in definition order."""
+    stored = snapshot.values.get(document_id, {})
+    view: dict[str, Any] = {}
+    for f in snapshot.fields:
+        row = stored.get(f.name)
+        view[f.name] = {
+            "value": json.loads(row["value_json"]) if row else None,
+            "page": row["page"] if row else None,
+            "source_text": row["source_text"] if row else None,
+        }
+    return view
+
+
+@router.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.post("/v1/runs", status_code=202)
+async def create_run(
+    request: Request,
+    files: Annotated[list[UploadFile] | None, File(description="PDF files")] = None,
+    fields: Annotated[str | None, Form(description="JSON array of field definitions")] = None,
+) -> dict[str, Any]:
+    """Create a run from PDFs and field definitions. Processing starts in the background."""
+    settings, db, storage, worker = _deps(request)
+    definitions = parse_field_definitions(fields)
+
+    files = [f for f in (files or []) if f.filename]
+    if not files:
+        raise ApiError(422, "no_files", "Upload at least one PDF in `files`.")
+    if len(files) > settings.max_files_per_run:
+        raise ApiError(
+            422,
+            "too_many_files",
+            f"At most {settings.max_files_per_run} PDF(s) per run; got {len(files)}.",
+        )
+
+    uploads: list[tuple[str, bytes, int]] = []
+    for upload in files:
+        content = await upload.read()
+        name = upload.filename or "document.pdf"
+        if len(content) > settings.max_file_bytes:
+            raise ApiError(
+                422,
+                "file_too_large",
+                f"{name} is larger than {settings.max_file_bytes // (1024 * 1024)} MB.",
+            )
+        if not content.startswith(b"%PDF-"):
+            raise ApiError(422, "non_pdf_file", f"{name} is not a PDF.")
+        try:
+            pages = page_count(content)
+        except UnreadablePdf as exc:
+            raise ApiError(422, "unreadable_pdf", f"{name} could not be read: {exc}.") from None
+        uploads.append((name, content, pages))
+
+    run_id = new_id("run")
+    documents = []
+    for name, content, pages in uploads:
+        document_id = new_id("doc")
+        documents.append(
+            {
+                "id": document_id,
+                "filename": name,
+                "stored_path": storage.save_pdf(run_id, document_id, content),
+                "page_count": pages,
+            }
+        )
+    db.create_run(run_id, definitions, documents)
+    view = _run_view(_snapshot(db, run_id))  # read before the worker can pick the run up
+    worker.enqueue(run_id)
+    return view
+
+
+@router.get("/v1/runs/{run_id}")
+def get_run(request: Request, run_id: str) -> dict[str, Any]:
+    """Run state, progress, and per-document states. Poll this until `ready_for_review`."""
+    _, db, _, _ = _deps(request)
+    return _run_view(_snapshot(db, run_id))
+
+
+@router.get("/v1/runs/{run_id}/results")
+def get_results(request: Request, run_id: str) -> dict[str, Any]:
+    """Per document, one entry per defined field: value, page, and source text."""
+    _, db, _, _ = _deps(request)
+    snapshot = _snapshot(db, run_id)
+    state = snapshot.run["state"]
+    if state not in RESULTS_READY_STATES:
+        raise ApiError(
+            409,
+            "run_not_ready",
+            f"Run is {state}; results are available once it is ready_for_review.",
+        )
+    return {
+        "run_id": run_id,
+        "state": state,
+        "fields": [f.name for f in snapshot.fields],
+        "documents": [
+            {
+                "id": d["id"],
+                "filename": d["filename"],
+                "state": d["state"],
+                "error": d["error"],
+                "values": _values_view(snapshot, d["id"]) if d["state"] == "done" else None,
+            }
+            for d in snapshot.documents
+        ],
+    }

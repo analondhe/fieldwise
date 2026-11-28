@@ -1,0 +1,264 @@
+"""SQLite persistence (ADR 0007). One short-lived connection per operation."""
+
+import json
+import sqlite3
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from fieldwise.fields import FieldDefinition, FieldOutput
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+    id          TEXT PRIMARY KEY,
+    state       TEXT NOT NULL,            -- pending | processing | ready_for_review | confirmed
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS field_definitions (
+    run_id              TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    position            INTEGER NOT NULL,
+    name                TEXT NOT NULL,
+    type                TEXT NOT NULL,
+    description         TEXT NOT NULL,
+    required            INTEGER NOT NULL,
+    pattern             TEXT,
+    allowed_values_json TEXT,
+    PRIMARY KEY (run_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+    id            TEXT PRIMARY KEY,
+    run_id        TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    position      INTEGER NOT NULL,
+    filename      TEXT NOT NULL,
+    stored_path   TEXT NOT NULL,
+    page_count    INTEGER NOT NULL,
+    state         TEXT NOT NULL,          -- pending | processing | done | failed
+    error         TEXT,
+    model         TEXT,
+    input_tokens  INTEGER,
+    output_tokens INTEGER,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS documents_run ON documents(run_id, position);
+
+CREATE TABLE IF NOT EXISTS extracted_values (
+    document_id         TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    field_name          TEXT NOT NULL,
+    value_json          TEXT,
+    original_value_json TEXT,
+    page                INTEGER,
+    source_text         TEXT,
+    PRIMARY KEY (document_id, field_name)
+);
+"""
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex}"
+
+
+@dataclass(frozen=True)
+class RunSnapshot:
+    """A run, its field definitions, documents, and values, read in one transaction."""
+
+    run: sqlite3.Row
+    fields: list[FieldDefinition]
+    documents: list[sqlite3.Row]
+    values: dict[str, dict[str, sqlite3.Row]]  # document_id -> field_name -> row
+
+
+def _field_definition(r: sqlite3.Row) -> FieldDefinition:
+    return FieldDefinition(
+        name=r["name"],
+        type=r["type"],
+        description=r["description"],
+        required=bool(r["required"]),
+        pattern=r["pattern"],
+        allowed_values=json.loads(r["allowed_values_json"]) if r["allowed_values_json"] else None,
+    )
+
+
+class Database:
+    def __init__(self, path: Path):
+        self.path = path
+
+    def snapshot(self, run_id: str) -> RunSnapshot | None:
+        """Consistent read for API responses: the worker may be writing concurrently."""
+        with self.connect() as conn:
+            conn.execute("BEGIN")  # one read transaction = one WAL snapshot
+            run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+            if run is None:
+                return None
+            fields = conn.execute(
+                "SELECT * FROM field_definitions WHERE run_id = ? ORDER BY position", (run_id,)
+            ).fetchall()
+            documents = conn.execute(
+                "SELECT * FROM documents WHERE run_id = ? ORDER BY position", (run_id,)
+            ).fetchall()
+            rows = conn.execute(
+                "SELECT v.* FROM extracted_values v JOIN documents d ON d.id = v.document_id"
+                " WHERE d.run_id = ?",
+                (run_id,),
+            ).fetchall()
+        values: dict[str, dict[str, sqlite3.Row]] = {}
+        for r in rows:
+            values.setdefault(r["document_id"], {})[r["field_name"]] = r
+        return RunSnapshot(run, [_field_definition(f) for f in fields], documents, values)
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def init(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(SCHEMA)
+
+    # --- runs ---------------------------------------------------------------
+
+    def create_run(
+        self,
+        run_id: str,
+        fields: list[FieldDefinition],
+        documents: list[dict[str, Any]],
+    ) -> None:
+        ts = now()
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO runs (id, state, created_at, updated_at) VALUES (?, 'pending', ?, ?)",
+                (run_id, ts, ts),
+            )
+            conn.executemany(
+                "INSERT INTO field_definitions (run_id, position, name, type, description,"
+                " required, pattern, allowed_values_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        run_id,
+                        i,
+                        f.name,
+                        f.type.value,
+                        f.description,
+                        int(f.required),
+                        f.pattern,
+                        json.dumps(f.allowed_values) if f.allowed_values is not None else None,
+                    )
+                    for i, f in enumerate(fields)
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO documents (id, run_id, position, filename, stored_path, page_count,"
+                " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+                [
+                    (
+                        d["id"],
+                        run_id,
+                        i,
+                        d["filename"],
+                        d["stored_path"],
+                        d["page_count"],
+                        ts,
+                        ts,
+                    )
+                    for i, d in enumerate(documents)
+                ],
+            )
+
+    def get_run(self, run_id: str) -> sqlite3.Row | None:
+        with self.connect() as conn:
+            return conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+
+    def set_run_state(self, run_id: str, state: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE runs SET state = ?, updated_at = ? WHERE id = ?", (state, now(), run_id)
+            )
+
+    def run_ids_in_states(self, states: tuple[str, ...]) -> list[str]:
+        marks = ",".join("?" * len(states))
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"SELECT id FROM runs WHERE state IN ({marks}) ORDER BY created_at", states
+            ).fetchall()
+        return [r["id"] for r in rows]
+
+    def get_field_definitions(self, run_id: str) -> list[FieldDefinition]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM field_definitions WHERE run_id = ? ORDER BY position", (run_id,)
+            ).fetchall()
+        return [_field_definition(r) for r in rows]
+
+    # --- documents ----------------------------------------------------------
+
+    def get_documents(self, run_id: str) -> list[sqlite3.Row]:
+        with self.connect() as conn:
+            return conn.execute(
+                "SELECT * FROM documents WHERE run_id = ? ORDER BY position", (run_id,)
+            ).fetchall()
+
+    def set_document_state(self, document_id: str, state: str, error: str | None = None) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE documents SET state = ?, error = ?, updated_at = ? WHERE id = ?",
+                (state, error, now(), document_id),
+            )
+
+    def fail_interrupted_documents(self, message: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE documents SET state = 'failed', error = ?, updated_at = ?"
+                " WHERE state = 'processing'",
+                (message, now()),
+            )
+
+    def save_extraction(
+        self,
+        document_id: str,
+        values: dict[str, FieldOutput],
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+    ) -> None:
+        """Persist one value per defined field and mark the document done, atomically."""
+        with self.connect() as conn:
+            conn.execute("DELETE FROM extracted_values WHERE document_id = ?", (document_id,))
+            conn.executemany(
+                "INSERT INTO extracted_values (document_id, field_name, value_json,"
+                " original_value_json, page, source_text) VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        document_id,
+                        name,
+                        json.dumps(v.value),
+                        json.dumps(v.value),
+                        v.page,
+                        v.source_text,
+                    )
+                    for name, v in values.items()
+                ],
+            )
+            conn.execute(
+                "UPDATE documents SET state = 'done', error = NULL, model = ?, input_tokens = ?,"
+                " output_tokens = ?, updated_at = ? WHERE id = ?",
+                (model, input_tokens, output_tokens, now(), document_id),
+            )

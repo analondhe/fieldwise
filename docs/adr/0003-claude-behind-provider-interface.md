@@ -11,3 +11,6 @@ Use Claude only in v1, behind a small interface owned by Fieldwise: given a PDF 
 ## Consequences
 - Tests substitute a fake implementation at this one seam.
 - Another provider can be added later without API changes.
+
+## Implementation notes
+- 2026-11-28: the Claude client constrains output with structured outputs (`output_config.format`, a strict JSON schema built from the runtime schema). Forced tool choice is not available on current Claude models. Refusals fall back server-side (`fallbacks: "default"`) on models that support it.
