@@ -1,0 +1,31 @@
+# Glossary
+
+Domain terms used across Fieldwise code, docs, and tickets. Use these words consistently.
+
+| Term | Meaning |
+|---|---|
+| **Run** | One extraction job: a set of uploaded PDFs plus one list of field definitions. States: `pending` → `processing` → `ready_for_review` → `confirmed`. |
+| **Document** | One PDF inside a run. States: `pending`, `processing`, `done`, `failed`. |
+| **Field definition** | A user-defined field to extract: name, type, description, required flag, optional pattern, optional allowed values. |
+| **Field type** | One of: text, number, money, date, boolean, list of text, table. |
+| **Table field** | A field whose value is a list of rows, each row having scalar sub-fields (e.g. line items). No nested tables. |
+| **Runtime schema** | The structured-output schema built from a run's field definitions at runtime and passed to the model. |
+| **Extracted value** | A field's value for one document, with page, source text, status, and flags. |
+| **Source text** | The verbatim text from the PDF that the model says a value came from. |
+| **Text layer** | Per-page text extracted locally from the PDF, used only for the source check. |
+| **Source check** | Verifying that a value's source text actually appears in the document's text layer. |
+| **Type check** | Verifying that a value parses as its field type and meets its constraints; also normalizes it. |
+| **Status** | Deterministic trust label per field: `missing`, `invalid`, `unverified`, `verified` (that precedence). |
+| **Retry** | One extra model call per document that asks only for fields that were not `verified`. |
+| **Lineage** | Where a value came from and what happened to it: page, source text, status, retried, edited, original model value. |
+| **Review** | The step where the user inspects results, edits values, and selects fields. |
+| **Edit** | A user correction to a value; re-validated, flagged `edited`, original model value kept. |
+| **Field selection** | Which fields the user includes in the output at review time. |
+| **Confirmation** | The user's explicit approval that freezes a run and allows export. |
+| **Output filter** | Code-enforced allowlist: only fields defined and selected at confirmation are exported. |
+| **Export** | A JSON, CSV, or Parquet download generated from stored values of a confirmed run, without re-extraction. |
+| **Model client** | The provider-agnostic interface to the extraction model; Claude in production, a fake in tests. |
+| **Golden set** | Hand-labeled PDFs with expected values used by the eval harness. |
+| **Eval** | Running the real pipeline on the golden set and measuring quality, cost, and latency. |
+| **Confident-wrong** | A value that is wrong but has status `verified` — the most dangerous error class; target is zero. |
+| **Demo mode** | Hosted mode that replays recorded runs with no live model calls. |
