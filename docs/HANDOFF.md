@@ -1,0 +1,71 @@
+# Handoff — Fieldwise
+
+Last updated: 2026-11-28. Read this first in a new session, then follow the links.
+
+## What Fieldwise is
+
+A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs, define fields (name, type, description, constraints), and Claude extracts only those fields. Every value comes with its page and verbatim source text; **code** (not the model) checks it and assigns a status: `verified`, `unverified`, `invalid`, or `missing`. The user reviews results in a grid, edits values, drops fields, confirms, and exports JSON / CSV / Parquet. A code-enforced output filter guarantees only confirmed fields are exported.
+
+**Why it exists:** portfolio project for the owner, a data engineer moving into forward-deployed / AI engineer roles. It should look like a real product, combine agent work with data engineering, and report measured quality (field accuracy, source-check catch rate, confident-wrong count, cost per document).
+
+## Current state
+
+- **Design: complete. Code: none yet.**
+- Repo: `~/code/fieldwise`, remote `github.com/analondhe/fieldwise` (**PRIVATE — do not make public, publish, or link it anywhere until the owner says so**).
+- Branch `main`; contains docs only.
+
+## Where everything is
+
+| Doc | Purpose |
+|---|---|
+| `docs/spec/v1.md` | Full spec: problem, 64 user stories, implementation & testing decisions, out of scope. **Source of truth.** |
+| `docs/adr/0001`–`0013` | One decision record per design choice, with reasoning. Respect them. |
+| `docs/GLOSSARY.md` | Domain vocabulary. Use these terms in code, tests, docs. |
+| `.scratch/fieldwise-v1/issues/01`–`11` | Implementation tickets (vertical slices), each with "Blocked by" and acceptance criteria. This is the issue tracker (local files). |
+| `README.md` | Overview, stack, roadmap table. |
+| `CLAUDE.md` | Working rules for agents in this repo. |
+
+## Decisions already made (don't reopen without the owner)
+
+- **Customers:** AP/operations teams (UI) and developers (API). API-first; the web app uses only the public API.
+- **Scope:** any PDF, user-defined fields. No invoice-specific/cross-field validation in v1.
+- **Field types:** text, number, money, date, boolean, list of text, table (scalar sub-fields only).
+- **Extraction:** send PDF natively to Claude; pdfplumber extracts text locally only for the source check.
+- **Model:** Claude behind a small provider-agnostic interface. Default `claude-sonnet-5-5`, configurable by env var (compare `claude-haiku-5-5` in evals).
+- **Statuses:** deterministic, precedence `missing` → `invalid` → `unverified` → `verified`. No model self-reported confidence. One retry for non-verified fields, asking only for those fields.
+- **Processing:** background task, **one document at a time** (owner's explicit choice), client polls for progress.
+- **Storage:** SQLite + git-ignored `data/` directory. Postgres is v2.
+- **Exports:** JSON with lineage; CSV/Parquet = clean main file + separate lineage file + one file per table field (zip). Parquet typed.
+- **Frontend:** Next.js App Router + TypeScript + Tailwind + shadcn/ui + TanStack Table. **Not Streamlit** — owner wants a real UI, same stack as their earlier Data Onboarding Agent.
+- **Backend:** Python 3.12, FastAPI, uv. Docker Compose for local. Single user, no auth.
+- **Tracing:** MLflow (OTel exporter is v2).
+- **Testing:** primary seam = HTTP API with a fake model client; real PDFs. UI not auto-tested in v1.
+- **Evals:** 10 hand-labeled public PDFs of mixed types (find them online; at least invoice + non-invoice, at least one with a table), golden answers file, `make eval`; strict + fuzzy (~90%) text match; report confident-wrong.
+- **Demo:** hosted demo replays recorded runs (no live model calls); web on Vercel, API on Render/Fly.io.
+
+## Ticket order
+
+```
+01 walking skeleton
+├── 02 field builder & scalar types → 03 source check & lineage → 04 single retry
+├── 05 multi-document runs
+└── 09 MLflow tracing
+03 + 05 → 06 review grid & confirm → 07 exports & output filter → 08 table fields
+04 + 08 + 09 → 10 eval harness
+07 + 10 → 11 demo mode & deploy
+```
+
+**Next step: ticket 01 (walking skeleton).**
+
+## Working preferences of the owner
+
+- Wants v1 fast (target 2–3 days), but with a legit, production-looking UI — no shortcuts that look like prototypes.
+- Likes to be consulted on design choices; give a recommendation with each question.
+- Wants everything documented; keep spec, ADRs, glossary, README, and ticket checkboxes up to date as work lands. Add a new ADR when a new significant decision is made.
+- Commit with clear messages; push to the private remote. Never commit `data/`, `.env`, or keys.
+- Their earlier Data Onboarding Agent (Python, FastAPI, DuckDB, dbt, Postgres, MCP, MLflow, Next.js, Docker; human review queue; eval framework; 310 tests) is not in the home folder — likely on GitHub under `analondhe`. Its patterns (review queue, eval harness, confident-wrong metric) are prior art worth reusing.
+
+## Open items
+
+- Locate the Data Onboarding Agent repo to reuse UI/test patterns (check the owner's GitHub repos).
+- Confirm with the owner before anything outward-facing: making the repo public, deploying the demo, or adding it to the portfolio site (`~/anaghaalondhe.github.io`).
