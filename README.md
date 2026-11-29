@@ -27,6 +27,7 @@ Uploaded PDFs and the SQLite database live in `./data/` (git-ignored). Stop with
 | `ANTHROPIC_API_KEY` | with `anthropic` | — | Claude API key, read by the Anthropic SDK |
 | `OPENROUTER_API_KEY` | with `openrouter` | — | OpenRouter key |
 | `FIELDWISE_MAX_IMAGE_PAGES` | no | `30` | Page limit when pages are sent as images |
+| `FIELDWISE_OPENROUTER_REASONING_EFFORT` | no | `none` | OpenRouter thinking: `none` = off (cheaper, faster); empty = the model's default; or e.g. `low` |
 | `FIELDWISE_DATA_DIR` | no | `data` (`/data` in Docker) | SQLite database and uploaded PDFs |
 
 With OpenRouter, requests only go to providers that enforce the JSON schema and don't store or train on your documents. Model options are compared in the [model research note](docs/research/2026-11-29-pdf-extraction-models.md).

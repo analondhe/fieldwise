@@ -33,11 +33,13 @@ class OpenRouterModelClient:
         model: str,
         api_key: str | None,
         max_pages: int = 30,
+        reasoning_effort: str | None = "none",
         http_client: httpx.Client | None = None,
     ):
         self.model = model
         self._api_key = api_key
         self._max_pages = max_pages
+        self._reasoning_effort = reasoning_effort or None
         self._http = http_client or httpx.Client(timeout=TIMEOUT_SECONDS)
 
     def extract(self, document: DocumentInput, schema: RuntimeSchema) -> RawExtraction:
@@ -79,6 +81,9 @@ class OpenRouterModelClient:
             },
             "provider": PROVIDER_PREFERENCES,
         }
+        if self._reasoning_effort:
+            # Copying values needs no long deliberation; "none" turns thinking off.
+            body["reasoning"] = {"effort": self._reasoning_effort}
 
         try:
             response = self._http.post(

@@ -89,7 +89,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 ## Open items
 
 - Source check vs table layouts: correct values quoted as "label + value" across text-layer lines end up `unverified`. Option: accept a quote whose lines each appear on the page (value must still be in the quote); needs an ADR 0017 amendment. Ask the owner (raised 2026-11-29, undecided).
-- Qwen reasoning tokens dominate cost (~3.4k output tokens for a small JSON). Option: disable reasoning for extraction via OpenRouter's `reasoning` parameter, then measure accuracy in the eval. Ask the owner.
+- Qwen thinking is now off by default (owner's choice, 2026-11-29): same invoice, same 3 verified / 3 unverified, output 381 vs 3,376 tokens, 2 s vs 17 s, ~$0.001 vs ~$0.007. One difference: for `products` it returned the description line "Acme beeswax" instead of the name "Beeswax XL". Confirm accuracy in the eval (ticket 10); compare `FIELDWISE_OPENROUTER_REASONING_EFFORT=none` vs `low`.
 - Dates with non-English month names (`7. Mai 2014`, `20 mars 2023`) are `invalid` because only English names are parsed. Adding German/French/Spanish month names fits ADR 0016 (no ambiguity) — ask the owner whether to add it.
 - Locate the Data Onboarding Agent repo to reuse UI/test patterns (check the owner's GitHub repos).
 - Confirm with the owner before anything outward-facing: making the repo public, deploying the demo, or adding it to the portfolio site (`~/anaghaalondhe.github.io`).

@@ -24,6 +24,7 @@ def build_model_client(settings: Settings) -> ModelClient:
             model=settings.resolved_model,
             api_key=key.get_secret_value() if key else None,
             max_pages=settings.max_image_pages,
+            reasoning_effort=settings.openrouter_reasoning_effort,
         )
     from fieldwise.model_client.claude import ClaudeModelClient
 

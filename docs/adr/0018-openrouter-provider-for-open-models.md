@@ -10,6 +10,7 @@ ADR 0003 kept v1 on Claude only. The owner has an OpenRouter key and wants to us
 - **Pages as images.** Qwen does not read PDFs natively, so the OpenRouter client renders each page locally (pypdfium2, 150 dpi, JPEG) and sends the images in order, each preceded by a "Page N" label. We do not use OpenRouter's PDF parsing, which would silently fall back to paid OCR and hide the pages from the model. Documents over a page limit (default 30) fail with a clear error.
 - **Same schema, enforced.** The request uses `response_format` with the strict JSON schema from the runtime schema, and provider preferences `require_parameters: true`, so only providers that support structured outputs are used.
 - **Privacy.** Provider preferences set `data_collection: "deny"`, so documents only go to providers that don't store or train on them.
+- **Thinking off by default.** Qwen3.8 thinks at its highest effort unless told otherwise; copying values doesn't need it. Requests send `reasoning: {effort: "none"}` (setting `FIELDWISE_OPENROUTER_REASONING_EFFORT`, empty = model default). On the sample invoice this cut output tokens from 3,376 to 381 and time from 17 s to 2 s, with the same statuses (2026-11-29). The eval (ticket 10) should confirm accuracy holds.
 - Everything after the model call (output filter, type check, source check) is unchanged, so statuses mean the same thing whichever provider extracted the value.
 
 ## Consequences

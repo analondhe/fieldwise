@@ -32,6 +32,9 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("OPENROUTER_API_KEY")
     )
     max_image_pages: int = 30  # page limit when pages are sent as images (ADR 0018)
+    # OpenRouter `reasoning.effort`: "none" turns thinking off (cheaper, faster); empty
+    # leaves the model's default. Models whose reasoning is mandatory need it empty.
+    openrouter_reasoning_effort: str = "none"
     max_files_per_run: int = 1  # raised to 20 in ticket 05
     max_file_bytes: int = 25 * 1024 * 1024
 
