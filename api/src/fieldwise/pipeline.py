@@ -1,8 +1,9 @@
-"""Per-document extraction: call the model client, keep only defined fields, persist.
+"""Per-document extraction: call the model client, keep only defined fields, check, persist.
 
-Ticket 03 adds checks and statuses; ticket 04 adds the single retry.
+Ticket 03 adds the source check; ticket 04 adds the single retry.
 """
 
+from fieldwise.checks import type_check
 from fieldwise.db import Database
 from fieldwise.fields import RuntimeSchema
 from fieldwise.model_client import DocumentInput, ModelClient
@@ -20,10 +21,13 @@ class ExtractionPipeline:
     ) -> None:
         document = DocumentInput(filename=filename, pdf_bytes=self.storage.read_pdf(stored_path))
         raw = self.model_client.extract(document, schema)
-        values = schema.parse(raw.output)  # output filter: undefined keys are dropped here
+        outputs = schema.parse(raw.output)  # output filter: undefined keys are dropped here
+        checked = {
+            f.name: (outputs[f.name], type_check(f, outputs[f.name].value)) for f in schema.fields
+        }
         self.db.save_extraction(
             document_id,
-            values,
+            checked,
             model=raw.model,
             input_tokens=raw.usage.input_tokens,
             output_tokens=raw.usage.output_tokens,

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fieldwise.checks import CheckResult
 from fieldwise.fields import FieldDefinition, FieldOutput
 
 SCHEMA = """
@@ -59,6 +60,16 @@ CREATE TABLE IF NOT EXISTS extracted_values (
     PRIMARY KEY (document_id, field_name)
 );
 """
+
+
+# Applied in order after SCHEMA (the ticket 01 baseline); PRAGMA user_version records progress.
+MIGRATIONS: list[list[str]] = [
+    # 1 — ticket 02: statuses from the type check
+    [
+        "ALTER TABLE extracted_values ADD COLUMN status TEXT",
+        "ALTER TABLE extracted_values ADD COLUMN status_detail TEXT",
+    ],
+]
 
 
 def now() -> str:
@@ -133,6 +144,11 @@ class Database:
         with self.connect() as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA)
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            for target, statements in enumerate(MIGRATIONS[version:], start=version + 1):
+                for statement in statements:
+                    conn.execute(statement)
+                conn.execute(f"PRAGMA user_version = {target}")
 
     # --- runs ---------------------------------------------------------------
 
@@ -234,27 +250,33 @@ class Database:
     def save_extraction(
         self,
         document_id: str,
-        values: dict[str, FieldOutput],
+        values: dict[str, tuple[FieldOutput, CheckResult]],
         model: str,
         input_tokens: int,
         output_tokens: int,
     ) -> None:
-        """Persist one value per defined field and mark the document done, atomically."""
+        """Persist one checked value per defined field and mark the document done, atomically.
+
+        `value_json` holds the normalized value; `original_value_json` what the model returned.
+        """
         with self.connect() as conn:
             conn.execute("DELETE FROM extracted_values WHERE document_id = ?", (document_id,))
             conn.executemany(
                 "INSERT INTO extracted_values (document_id, field_name, value_json,"
-                " original_value_json, page, source_text) VALUES (?, ?, ?, ?, ?, ?)",
+                " original_value_json, page, source_text, status, status_detail)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         document_id,
                         name,
-                        json.dumps(v.value),
-                        json.dumps(v.value),
-                        v.page,
-                        v.source_text,
+                        json.dumps(check.value),
+                        json.dumps(raw.value),
+                        raw.page,
+                        raw.source_text,
+                        check.status.value,
+                        check.detail,
                     )
-                    for name, v in values.items()
+                    for name, (raw, check) in values.items()
                 ],
             )
             conn.execute(

@@ -19,7 +19,7 @@ def error_code(response) -> str:
         [{"name": ""}],
         [{"name": "has space"}],
         [{"name": "total"}, {"name": "Total"}],
-        [{"name": "total", "type": "number"}],  # scalar types arrive in ticket 02
+        [{"name": "total", "type": "currency"}],
         [{"name": "total", "unknown_key": 1}],
     ],
     ids=[
@@ -30,7 +30,7 @@ def error_code(response) -> str:
         "empty-name",
         "bad-name",
         "duplicate-name",
-        "unsupported-type",
+        "unknown-type",
         "unknown-key",
     ],
 )

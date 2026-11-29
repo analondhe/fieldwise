@@ -4,9 +4,14 @@
 export type RunState = "pending" | "processing" | "ready_for_review" | "confirmed";
 export type DocumentState = "pending" | "processing" | "done" | "failed";
 
+export type FieldType = "text" | "number" | "money" | "date" | "boolean" | "list_of_text";
+
+/** Deterministic trust label computed by code (ADR 0005). */
+export type FieldStatus = "missing" | "invalid" | "unverified" | "verified";
+
 export interface FieldDefinition {
   name: string;
-  type: "text";
+  type: FieldType;
   description: string;
   required?: boolean;
   pattern?: string | null;
@@ -31,8 +36,15 @@ export interface Run {
   documents: RunDocument[];
 }
 
+/** Normalized value: money is a decimal string, dates are ISO 8601 (ADR 0016). */
+export type NormalizedValue = string | number | boolean | string[] | null;
+
 export interface ExtractedValue {
-  value: string | null;
+  value: NormalizedValue;
+  status: FieldStatus;
+  status_detail: string | null;
+  /** What the model returned, as printed in the document. */
+  original_value: string | string[] | null;
   page: number | null;
   source_text: string | null;
 }

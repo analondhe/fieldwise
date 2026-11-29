@@ -27,16 +27,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { StatusBadge, STATUS_ORDER, statusLabel } from "@/components/status-badge";
 import {
   ApiError,
   getResults,
   getRun,
   resultsUrl,
   type DocumentState,
+  type ExtractedValue,
+  type FieldStatus,
+  type NormalizedValue,
   type Run,
   type RunResults,
   type RunState,
 } from "@/lib/api";
+import { FIELD_TYPE_LABEL } from "@/lib/field-types";
+import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
 const FINAL_STATES: RunState[] = ["ready_for_review", "confirmed"];
@@ -252,7 +258,7 @@ function ProgressCard({ run }: { run: Run }) {
 }
 
 function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
-  const descriptions = Object.fromEntries(run.fields.map((f) => [f.name, f.description]));
+  const definitions = Object.fromEntries(run.fields.map((f) => [f.name, f]));
   return (
     <div className="space-y-6">
       {results.documents.map((doc) => (
@@ -263,9 +269,7 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
               {doc.filename}
             </CardTitle>
             <CardDescription>
-              {doc.values
-                ? `${Object.values(doc.values).filter((v) => v.value !== null).length} of ${results.fields.length} fields found`
-                : "Extraction failed for this document"}
+              {doc.values ? <StatusSummary values={doc.values} /> : "Extraction failed for this document"}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -276,34 +280,44 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
                 <AlertDescription>{doc.error ?? "Unknown error"}</AlertDescription>
               </Alert>
             ) : (
-              <div className="overflow-hidden rounded-lg border">
+              <div className="overflow-x-auto rounded-lg border">
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow>
-                      <TableHead className="w-[28%]">Field</TableHead>
-                      <TableHead className="w-[24%]">Value</TableHead>
-                      <TableHead className="w-16 text-right">Page</TableHead>
+                      <TableHead className="w-[26%]">Field</TableHead>
+                      <TableHead className="w-[26%]">Value</TableHead>
+                      <TableHead className="w-36">Status</TableHead>
+                      <TableHead className="w-14 text-right">Page</TableHead>
                       <TableHead>Source text</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {results.fields.map((name) => {
                       const v = doc.values![name];
+                      const definition = definitions[name];
                       return (
-                        <TableRow key={name}>
-                          <TableCell className="align-top">
-                            <div className="font-mono text-sm font-medium">{name}</div>
-                            {descriptions[name] && (
-                              <div className="text-xs whitespace-normal text-muted-foreground">
-                                {descriptions[name]}
-                              </div>
-                            )}
+                        <TableRow key={name} className={cn(v.status === "invalid" && "bg-red-50/40 dark:bg-red-500/5")}>
+                          <TableCell className="align-top whitespace-normal">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-sm font-medium">{name}</span>
+                              {definition?.required && (
+                                <span className="text-xs text-muted-foreground" title="Required">
+                                  *
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {definition ? FIELD_TYPE_LABEL[definition.type] : ""}
+                              {definition?.description ? ` · ${definition.description}` : ""}
+                            </div>
                           </TableCell>
                           <TableCell className="align-top whitespace-normal">
-                            {v.value !== null ? (
-                              <span className="font-medium">{v.value}</span>
-                            ) : (
-                              <span className="text-muted-foreground italic">Not found</span>
+                            <ValueCell value={v} />
+                          </TableCell>
+                          <TableCell className="align-top whitespace-normal">
+                            <StatusBadge status={v.status} required={definition?.required} />
+                            {v.status_detail && (
+                              <p className="mt-1 text-xs text-muted-foreground">{v.status_detail}</p>
                             )}
                           </TableCell>
                           <TableCell className="text-right align-top tabular-nums">
@@ -329,9 +343,68 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
         </Card>
       ))}
       <p className="text-xs text-muted-foreground">
-        Verification statuses, editing, and export arrive in the next releases. Values above are
-        exactly what the model returned for the fields you defined; anything else was discarded.
+        Statuses are computed by code, not by the model. Checking source text against the
+        document, editing, and export arrive in the next releases.
       </p>
+    </div>
+  );
+}
+
+function StatusSummary({ values }: { values: Record<string, ExtractedValue> }) {
+  const counts = new Map<FieldStatus, number>();
+  for (const v of Object.values(values)) counts.set(v.status, (counts.get(v.status) ?? 0) + 1);
+  return (
+    <span>
+      {STATUS_ORDER.filter((s) => counts.get(s))
+        .map((s) => `${counts.get(s)} ${statusLabel(s).toLowerCase()}`)
+        .join(" · ")}
+    </span>
+  );
+}
+
+function formatValue(value: NormalizedValue): string {
+  if (value === null) return "";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.join(", ");
+  return String(value);
+}
+
+function ValueCell({ value: v }: { value: ExtractedValue }) {
+  const original = Array.isArray(v.original_value)
+    ? v.original_value.join(", ")
+    : v.original_value;
+  const shown = formatValue(v.value);
+  return (
+    <div className="space-y-1">
+      {v.value === null ? (
+        v.status === "invalid" ? (
+          <span className="text-muted-foreground italic">Could not be read</span>
+        ) : (
+          <span className="text-muted-foreground italic">Not found</span>
+        )
+      ) : Array.isArray(v.value) ? (
+        <div className="flex flex-wrap gap-1">
+          {v.value.map((item, i) => (
+            <Badge key={i} variant="secondary" className="font-normal">
+              {item}
+            </Badge>
+          ))}
+        </div>
+      ) : (
+        <span
+          className={cn(
+            "font-medium",
+            (typeof v.value === "number" || /^-?\d/.test(String(v.value))) && "font-mono tabular-nums",
+          )}
+        >
+          {shown}
+        </span>
+      )}
+      {original && original.trim() !== shown && (
+        <p className="text-xs text-muted-foreground">
+          As printed: <span className="font-mono">{original}</span>
+        </p>
+      )}
     </div>
   );
 }

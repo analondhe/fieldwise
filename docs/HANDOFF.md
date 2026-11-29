@@ -1,6 +1,6 @@
 # Handoff — Fieldwise
 
-Last updated: 2026-11-28 (after ticket 01). Read this first in a new session, then follow the links.
+Last updated: 2026-11-28 (after ticket 02). Read this first in a new session, then follow the links.
 
 ## What Fieldwise is
 
@@ -10,22 +10,26 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Ticket 01 (walking skeleton) done 2026-11-28.** Upload one PDF + text fields → Claude extraction in a background worker → results page. Statuses, review, exports not built yet.
+- **Design: complete. Tickets 01–02 done 2026-11-28.** Upload one PDF + typed fields (with required/pattern/allowed values) → Claude extraction in a background worker → normalized values with `missing`/`invalid`/`unverified` statuses on the results page. Source check, retry, multi-doc, review, exports not built yet.
 - Repo: remote `github.com/analondhe/fieldwise` (**PRIVATE — do not make public, publish, or link it anywhere until the owner says so**). Two local clones exist: `~/orca/fieldwise` (where ticket 01 was built) and `~/code/fieldwise` (pull before working there).
 - Branch `main`.
 
-### What exists (ticket 01)
-- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions, runtime schema, output filter `RuntimeSchema.parse`); `model_client/` (`base.py` interface, `claude.py`, `fake.py`); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pdf.py`, `pipeline.py`.
-- `api/tests/` — 24 API-level tests with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
-- `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs/new`, `/runs/[id]`. Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
+### What exists (tickets 01–02)
+- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (type check: parse/normalize/constraints → status, ADR 0016); `model_client/` (`base.py` interface, `claude.py`, `fake.py`); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pdf.py`, `pipeline.py`.
+- `api/tests/` — 127 API-level tests (`test_field_types.py` covers every type, constraint, and status) with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
+- `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs/new` (field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (status badges in `components/status-badge.tsx`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
 - `docker-compose.yml` — `api` (port 8000, `./data` mounted at `/data`) + `web` (port 3000). `.env.example` lists env vars.
 
-### Gotchas learned in ticket 01
+### Gotchas learned so far
 - Current Claude models reject forced `tool_choice`; the Claude client uses structured outputs (`output_config.format`). Refusal fallback (`fallbacks: "default"`, beta header) is on for Sonnet/Opus/Fable models.
 - Anthropic Python SDK is 2.x and uses `httpx2` (custom `http_client` must be an `httpx2.Client`).
 - Next.js 16 with `cacheComponents`: client hooks like `useParams` must sit under `<Suspense>`. Read `web/node_modules/next/dist/docs/` before using Next APIs (see `web/AGENTS.md`).
 - Next rewrites are fixed at build time with `output: "standalone"` → `API_URL` is a Docker build arg.
 - `max_files_per_run` is 1 (`config.py`); ticket 05 raises it to 20.
+- Schema changes go in `db.py` `MIGRATIONS` (applied in order, tracked by `PRAGMA user_version`); never edit the baseline `SCHEMA`.
+- Until ticket 03, valid values are `unverified` (owner's choice). Ticket 03 should upgrade them to `verified` when the source check passes.
+- Owner chose "model copies raw, code parses" (ADR 0016): ambiguous dates/amounts are `invalid`. If that proves too strict, the ADR suggests a per-field format hint — ask the owner first.
+- dnd-kit was skipped (unmaintained since 2024); reorder is native drag + keyboard + menu.
 - **The real Claude path has not yet been run against the live API** (no key in this environment); its request shape was checked against a mocked transport. First thing to do with a key: one run through `docker compose up`.
 
 ## Where everything is
@@ -33,7 +37,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 | Doc | Purpose |
 |---|---|
 | `docs/spec/v1.md` | Full spec: problem, 64 user stories, implementation & testing decisions, out of scope. **Source of truth.** |
-| `docs/adr/0001`–`0015` | One decision record per design choice, with reasoning. Respect them. |
+| `docs/adr/0001`–`0016` | One decision record per design choice, with reasoning. Respect them. |
 | `docs/GLOSSARY.md` | Domain vocabulary. Use these terms in code, tests, docs. |
 | `.scratch/fieldwise-v1/issues/01`–`11` | Implementation tickets (vertical slices), each with "Blocked by" and acceptance criteria. This is the issue tracker (local files). |
 | `README.md` | Overview, stack, roadmap table. |
@@ -69,7 +73,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 02 (field builder & scalar types).** Tickets 05 and 09 are also unblocked.
+**Next step: ticket 03 (source check & lineage).** Tickets 05 and 09 are also unblocked.
 
 ## Working preferences of the owner
 

@@ -10,7 +10,7 @@ import json
 
 import anthropic
 
-from fieldwise.fields import RuntimeSchema
+from fieldwise.fields import RuntimeSchema, type_hint
 from fieldwise.model_client.base import (
     DocumentInput,
     ModelClientError,
@@ -30,7 +30,10 @@ You extract specific fields from a PDF document for a data pipeline.
 Rules:
 - Extract only the fields in the schema. Each field has a description of what it means.
 - For each field return:
-  - value: the value as it should be recorded, or null if the document does not contain it.
+  - value: the value exactly as printed in the document, or null if the document does not \
+contain it. Do not reformat, convert, or normalize it: keep currency symbols, separators, \
+and date formats as they appear. Include only the value, not its label. For list fields, \
+return one array item per entry, each copied as printed.
   - page: the 1-based page number the value appears on, or null if value is null.
   - source_text: the exact text copied verbatim from the document that the value comes \
 from (a short span, typically the label and the value), or null if value is null.
@@ -43,7 +46,7 @@ def _field_list(schema: RuntimeSchema) -> str:
     lines = []
     for f in schema.fields:
         description = f.description.strip() or "(no description)"
-        lines.append(f"- {f.name} ({f.type.value}): {description}")
+        lines.append(f"- {f.name} ({type_hint(f.type)}): {description}")
     return "\n".join(lines)
 
 

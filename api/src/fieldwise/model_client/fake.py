@@ -12,6 +12,7 @@ from fieldwise.model_client.base import DocumentInput, ModelClientError, RawExtr
 class FakeCall:
     filename: str
     field_names: list[str]
+    json_schema: dict[str, Any]
 
 
 class FakeModelClient:
@@ -40,7 +41,7 @@ class FakeModelClient:
 
     def extract(self, document: DocumentInput, schema: RuntimeSchema) -> RawExtraction:
         with self._lock:
-            self.calls.append(FakeCall(document.filename, schema.names))
+            self.calls.append(FakeCall(document.filename, schema.names, schema.json_schema()))
         if not self._gate.wait(timeout=30):
             raise ModelClientError("Fake model client was held for too long.")
         if document.filename not in self._scripts:

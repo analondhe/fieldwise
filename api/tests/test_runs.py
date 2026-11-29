@@ -50,7 +50,15 @@ def test_happy_path_one_pdf_text_fields(client, fake):
     assert body["fields"] == ["invoice_number", "vendor_name", "total"]
     [document] = body["documents"]
     assert document["filename"] == INVOICE_PDF.name
-    assert document["values"] == INVOICE_EXTRACTION
+    assert document["values"] == {
+        name: {
+            **raw,
+            "status": "unverified",  # valid; the source check (ticket 03) can verify it
+            "status_detail": None,
+            "original_value": raw["value"],
+        }
+        for name, raw in INVOICE_EXTRACTION.items()
+    }
 
 
 def test_the_model_receives_only_the_defined_fields(client, fake):
@@ -94,12 +102,17 @@ def test_fields_the_model_did_not_return_still_get_one_entry(client, fake):
     wait_for_state(client, run["id"], "ready_for_review")
 
     values = client.get(f"/v1/runs/{run['id']}/results").json()["documents"][0]["values"]
-    empty = {"value": None, "page": None, "source_text": None}
-    assert values == {
-        "invoice_number": INVOICE_EXTRACTION["invoice_number"],
-        "vendor_name": empty,
-        "total": empty,
+    empty = {
+        "value": None,
+        "status": "missing",
+        "status_detail": None,
+        "original_value": None,
+        "page": None,
+        "source_text": None,
     }
+    assert values["vendor_name"] == empty
+    assert values["total"] == empty
+    assert values["invoice_number"]["value"] == "INV/2023/03/0008"
 
 
 def test_run_moves_pending_processing_ready_and_runs_are_processed_one_at_a_time(client, fake):

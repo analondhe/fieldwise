@@ -1,21 +1,33 @@
 """Field definitions: validation and the runtime schema passed to the model client."""
 
 import json
+import re
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator
 
 from fieldwise.errors import ApiError
 
 MAX_FIELDS = 50
+MAX_ALLOWED_VALUES = 200
+MAX_PATTERN_LENGTH = 500
 NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
 
 
 class FieldType(StrEnum):
-    # Ticket 01 supports text only; ticket 02 adds number, money, date, boolean, list of text.
     TEXT = "text"
+    NUMBER = "number"
+    MONEY = "money"
+    DATE = "date"
+    BOOLEAN = "boolean"
+    LIST_OF_TEXT = "list_of_text"
+    # Ticket 08 adds TABLE.
+
+
+# Pattern and allowed values constrain text; for list of text they apply to each item.
+CONSTRAINABLE_TYPES = {FieldType.TEXT, FieldType.LIST_OF_TEXT}
 
 
 class FieldDefinition(BaseModel):
@@ -25,16 +37,44 @@ class FieldDefinition(BaseModel):
     type: FieldType = FieldType.TEXT
     description: str = Field(default="", max_length=1000)
     required: bool = False
-    pattern: str | None = None
-    allowed_values: list[str] | None = None
+    pattern: str | None = Field(default=None, max_length=MAX_PATTERN_LENGTH)
+    allowed_values: list[str] | None = Field(default=None, max_length=MAX_ALLOWED_VALUES)
+
+    @model_validator(mode="after")
+    def _check_constraints(self) -> Self:
+        if self.pattern is not None:
+            if self.pattern == "":
+                self.pattern = None
+            elif self.type not in CONSTRAINABLE_TYPES:
+                raise ValueError("A pattern applies only to text and list_of_text fields.")
+            else:
+                try:
+                    re.compile(self.pattern)
+                except re.error as exc:
+                    raise ValueError(f"Pattern is not a valid regular expression: {exc}.") from None
+        if self.allowed_values is not None:
+            if self.type not in CONSTRAINABLE_TYPES:
+                raise ValueError("Allowed values apply only to text and list_of_text fields.")
+            cleaned = [" ".join(v.split()) for v in self.allowed_values]
+            if not cleaned or any(not v for v in cleaned):
+                raise ValueError("Allowed values must be a non-empty list of non-empty strings.")
+            if len({v.casefold() for v in cleaned}) != len(cleaned):
+                raise ValueError("Allowed values must be unique (ignoring case).")
+            self.allowed_values = cleaned
+        return self
 
 
 class FieldOutput(BaseModel):
-    """What the model client returns for one field, before any checks."""
+    """What the model client returns for one field, before any checks.
+
+    `value` is the value as printed in the document (ADR 0016): a string, or a list of
+    strings for list_of_text. It is typed loosely because the type check, not parsing,
+    decides what is acceptable.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
-    value: str | None = None
+    value: Any = None
     page: int | None = None
     source_text: str | None = None
 
@@ -56,23 +96,44 @@ def parse_field_definitions(raw: str | None) -> list[FieldDefinition]:
     if len(data) > MAX_FIELDS:
         raise fail(f"At most {MAX_FIELDS} fields per run.")
 
-    definitions: list[FieldDefinition] = []
+    definitions: list[tuple[int, FieldDefinition]] = []
     problems: list[dict[str, Any]] = []
     for index, item in enumerate(data):
         try:
-            definitions.append(FieldDefinition.model_validate(item))
+            definitions.append((index, FieldDefinition.model_validate(item)))
         except ValidationError as exc:
             for e in exc.errors():
-                problems.append({"index": index, "loc": list(e["loc"]), "message": e["msg"]})
+                message = e["msg"].removeprefix("Value error, ")
+                problems.append({"index": index, "loc": list(e["loc"]), "message": message})
     seen: set[str] = set()
-    for index, definition in enumerate(definitions):
+    for index, definition in definitions:
         key = definition.name.lower()
         if key in seen:
             problems.append({"index": index, "loc": ["name"], "message": "Duplicate field name."})
         seen.add(key)
     if problems:
         raise fail("Some field definitions are invalid.", problems)
-    return definitions
+    return [d for _, d in definitions]
+
+
+def _value_schema(field_type: FieldType) -> dict[str, Any]:
+    if field_type is FieldType.LIST_OF_TEXT:
+        return {"type": ["array", "null"], "items": {"type": "string"}}
+    return {"type": ["string", "null"]}
+
+
+_TYPE_HINTS = {
+    FieldType.TEXT: "text",
+    FieldType.NUMBER: "a number, copied as printed",
+    FieldType.MONEY: "an amount of money, copied as printed (with any currency symbol)",
+    FieldType.DATE: "a date, copied as printed",
+    FieldType.BOOLEAN: "a yes/no value or checkbox, copied as printed",
+    FieldType.LIST_OF_TEXT: "a list: one array item per entry, each copied as printed",
+}
+
+
+def type_hint(field_type: FieldType) -> str:
+    return _TYPE_HINTS[field_type]
 
 
 @dataclass(frozen=True)
@@ -93,7 +154,7 @@ class RuntimeSchema:
                 "type": "object",
                 "description": f.description or f.name,
                 "properties": {
-                    "value": {"type": ["string", "null"]},
+                    "value": _value_schema(f.type),
                     "page": {"type": ["integer", "null"]},
                     "source_text": {"type": ["string", "null"]},
                 },

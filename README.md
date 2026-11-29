@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **walking skeleton (ticket 01) done**: upload one PDF, define text fields, extract with Claude, see results. Statuses, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–02 done**: upload one PDF, define typed fields with constraints, extract with Claude, see normalized values with `missing` / `invalid` / `unverified` statuses. The source check, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -32,16 +32,29 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 
 | Method & path | What it does |
 |---|---|
-| `POST /v1/runs` | Multipart: `files` (PDF; 1 per run until ticket 05) and `fields` (JSON array of field definitions). Returns `202` with the run, state `pending`. |
+| `POST /v1/runs` | Multipart: `files` (PDF; 1 per run until ticket 05) and `fields` (JSON array of field definitions, below). Returns `202` with the run, state `pending`. |
 | `GET /v1/runs/{id}` | State (`pending` → `processing` → `ready_for_review`), progress, per-document state and error. Poll this. |
-| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value`, `page`, `source_text`. `409 run_not_ready` until processed. |
+| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `original_value` (as printed), `page`, `source_text`. `409 run_not_ready` until processed. |
 | `GET /health` | Liveness. |
+
+**Field definitions:** `name` (letters, digits, underscores), `type`, `description`, `required`, and for `text` / `list_of_text` an optional `pattern` (regular expression, full match) and `allowed_values` (matched ignoring case).
+
+| Type | Normalized value | Example (as printed → value) |
+|---|---|---|
+| `text` | string, whitespace collapsed | `Azure  Interior` → `"Azure Interior"` |
+| `number` | number | `1,000` → `1000`, `15%` → `15` |
+| `money` | decimal string | `$1,234.56` → `"1234.56"`, `1.234,56 €` → `"1234.56"` |
+| `date` | ISO 8601 date | `March 20, 2023` → `"2023-03-20"` |
+| `boolean` | true / false | `Yes`, `☑` → `true` |
+| `list_of_text` | array of strings | one item per entry |
+
+**Statuses** are computed by code ([ADR 0005](docs/adr/0005-deterministic-statuses.md)): `missing` (no value), `invalid` (can't be read as its type, or fails a constraint; `status_detail` says why), `unverified` (valid; the source check arrives in ticket 03), `verified`. Ambiguous values such as `03/04/2023` or `1,234` are `invalid` rather than guessed ([ADR 0016](docs/adr/0016-model-copies-raw-code-normalizes.md)).
 
 ```bash
 curl -s -X POST localhost:8000/v1/runs \
   -F "files=@invoice.pdf;type=application/pdf" \
-  -F 'fields=[{"name":"invoice_number","type":"text","description":"The invoice number"},
-              {"name":"total","type":"text","description":"Grand total including tax"}]'
+  -F 'fields=[{"name":"invoice_number","type":"text","required":true,"description":"The invoice number"},
+              {"name":"total","type":"money","required":true,"description":"Grand total including tax"}]'
 # → {"id": "run_…", "state": "pending", ...}
 curl -s localhost:8000/v1/runs/run_…            # poll until "ready_for_review"
 curl -s localhost:8000/v1/runs/run_…/results
@@ -102,7 +115,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | Path | Contents |
 |---|---|
 | `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite), `tests/` |
-| `web/` | Next.js app: new-run and run/results screens |
+| `web/` | Next.js app: new-run screen (upload + field builder) and run/results screen |
 | `docker-compose.yml` | Local stack: API + web |
 | `evals/` | Golden set and eval harness (ticket 10; placeholder) |
 | `docs/spec/` | Product spec |
@@ -130,6 +143,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0013 Demo replays recorded runs](docs/adr/0013-demo-replays-recorded-runs.md)
   - [0014 Single worker thread](docs/adr/0014-single-worker-thread.md)
   - [0015 Web reaches the API through a Next.js rewrite](docs/adr/0015-web-proxies-api.md)
+  - [0016 The model copies values as printed; code normalizes](docs/adr/0016-model-copies-raw-code-normalizes.md)
 
 ## Roadmap
 
@@ -138,7 +152,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | # | Ticket | Blocked by | Status |
 |---|---|---|---|
 | 01 | Walking skeleton: one PDF, text fields, end to end | — | done |
-| 02 | Field definition builder and scalar types | 01 | — |
+| 02 | Field definition builder and scalar types | 01 | done |
 | 03 | Source check and lineage | 02 | — |
 | 04 | Single automatic retry | 03 | — |
 | 05 | Multi-document runs | 01 | — |

@@ -3,6 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 
+from fieldwise.checks import Status
 from fieldwise.config import Settings
 from fieldwise.db import Database, RunSnapshot, new_id
 from fieldwise.errors import ApiError
@@ -62,6 +63,9 @@ def _values_view(snapshot: RunSnapshot, document_id: str) -> dict[str, Any]:
         row = stored.get(f.name)
         view[f.name] = {
             "value": json.loads(row["value_json"]) if row else None,
+            "status": row["status"] if row else Status.MISSING.value,
+            "status_detail": row["status_detail"] if row else None,
+            "original_value": json.loads(row["original_value_json"]) if row else None,
             "page": row["page"] if row else None,
             "source_text": row["source_text"] if row else None,
         }

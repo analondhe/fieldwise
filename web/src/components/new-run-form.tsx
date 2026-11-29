@@ -2,18 +2,9 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  FileTextIcon,
-  Loader2Icon,
-  PlusIcon,
-  SparklesIcon,
-  Trash2Icon,
-  UploadIcon,
-  XIcon,
-} from "lucide-react";
+import { FileTextIcon, Loader2Icon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,24 +14,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ApiError, createRun, type ApiErrorBody, type FieldDefinition } from "@/lib/api";
+import {
+  FieldBuilder,
+  newFieldRow,
+  toFieldDefinitions,
+  validateFieldRows,
+  type FieldRow,
+} from "@/components/field-builder";
+import { ApiError, createRun, type ApiErrorBody } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-interface FieldRow {
-  key: number;
-  name: string;
-  description: string;
-}
-
-const STARTER_FIELDS: Omit<FieldRow, "key">[] = [
-  { name: "invoice_number", description: "The invoice number" },
-  { name: "vendor_name", description: "Company that issued the invoice" },
-  { name: "total", description: "Grand total including tax" },
+const STARTER_FIELDS: Partial<FieldRow>[] = [
+  { name: "invoice_number", type: "text", description: "The invoice number", required: true },
+  { name: "invoice_date", type: "date", description: "Date the invoice was issued" },
+  { name: "vendor_name", type: "text", description: "Company that issued the invoice" },
+  { name: "total", type: "money", description: "Grand total including tax", required: true },
 ];
 
 function formatBytes(bytes: number): string {
@@ -49,42 +39,34 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function validateRows(rows: FieldRow[]): Record<number, string> {
-  const errors: Record<number, string> = {};
-  const seen = new Map<string, number>();
-  for (const row of rows) {
-    const name = row.name.trim();
-    if (!name) errors[row.key] = "Name is required.";
-    else if (!NAME_PATTERN.test(name))
-      errors[row.key] = "Use letters, digits, and underscores; start with a letter or underscore.";
-    else if (seen.has(name.toLowerCase())) errors[row.key] = "Another field already has this name.";
-    seen.set(name.toLowerCase(), row.key);
-  }
-  return errors;
-}
-
 export function NewRunForm() {
   const router = useRouter();
   const fileInputId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
-  const nextKey = useRef(STARTER_FIELDS.length);
 
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [rows, setRows] = useState<FieldRow[]>(() =>
-    STARTER_FIELDS.map((f, i) => ({ ...f, key: i })),
+    STARTER_FIELDS.map((f, i) => newFieldRow({ ...f, key: i })),
   );
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<ApiErrorBody | null>(null);
 
-  const rowErrors = validateRows(rows);
+  const rowErrors = validateFieldRows(rows);
   const fileError = !file
     ? "Choose a PDF to extract from."
     : file.size > MAX_FILE_BYTES
       ? "The file is larger than 25 MB."
       : null;
   const hasErrors = Boolean(fileError) || Object.keys(rowErrors).length > 0 || rows.length === 0;
+
+  // API validation errors point at a field by index; show them on that row.
+  const serverRowErrors: Record<number, string[]> = {};
+  for (const d of apiError?.details ?? []) {
+    const row = d.index !== undefined ? rows[d.index] : undefined;
+    if (row) (serverRowErrors[row.key] ??= []).push(d.message);
+  }
 
   function pickFile(candidate: File | undefined) {
     if (!candidate) return;
@@ -96,32 +78,15 @@ export function NewRunForm() {
     setApiError(null);
   }
 
-  function updateRow(key: number, patch: Partial<FieldRow>) {
-    setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  }
-
-  function addRow() {
-    setRows((current) => [...current, { key: nextKey.current++, name: "", description: "" }]);
-  }
-
-  function removeRow(key: number) {
-    setRows((current) => current.filter((r) => r.key !== key));
-  }
-
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setShowErrors(true);
     setApiError(null);
     if (hasErrors || !file) return;
 
-    const fields: FieldDefinition[] = rows.map((r) => ({
-      name: r.name.trim(),
-      type: "text",
-      description: r.description.trim(),
-    }));
     setSubmitting(true);
     try {
-      const run = await createRun([file], fields);
+      const run = await createRun([file], toFieldDefinitions(rows));
       router.push(`/runs/${run.id}`);
     } catch (error) {
       setSubmitting(false);
@@ -141,7 +106,9 @@ export function NewRunForm() {
               <ul className="mt-1 list-disc pl-4">
                 {apiError.details.map((d, i) => (
                   <li key={i}>
-                    {d.index !== undefined ? `Field ${d.index + 1}: ` : ""}
+                    {d.index !== undefined
+                      ? `${rows[d.index]?.name.trim() || `Field ${d.index + 1}`}: `
+                      : ""}
                     {d.message}
                   </li>
                 ))}
@@ -231,74 +198,20 @@ export function NewRunForm() {
             so be specific (e.g. “grand total including tax”, not “total”).
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] gap-3 px-1 text-xs font-medium text-muted-foreground sm:grid">
-            <span>Name</span>
-            <span>Description</span>
-            <span className="w-14">Type</span>
-            <span className="w-8" />
-          </div>
-          {rows.map((row, index) => {
-            const error = showErrors ? rowErrors[row.key] : undefined;
-            return (
-              <div
-                key={row.key}
-                className="space-y-1 max-sm:rounded-lg max-sm:border max-sm:bg-muted/20 max-sm:p-3"
-              >
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] sm:items-center">
-                  <div className="space-y-1">
-                    <Label htmlFor={`name-${row.key}`} className="sr-only">
-                      Field {index + 1} name
-                    </Label>
-                    <Input
-                      id={`name-${row.key}`}
-                      value={row.name}
-                      placeholder="field_name"
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-invalid={Boolean(error)}
-                      className="font-mono text-sm"
-                      onChange={(e) => updateRow(row.key, { name: e.target.value })}
-                    />
-                  </div>
-                  <div className="order-3 col-span-2 sm:order-none sm:col-span-1">
-                    <Label htmlFor={`description-${row.key}`} className="sr-only">
-                      Field {index + 1} description
-                    </Label>
-                    <Input
-                      id={`description-${row.key}`}
-                      value={row.description}
-                      placeholder="What this field means"
-                      onChange={(e) => updateRow(row.key, { description: e.target.value })}
-                    />
-                  </div>
-                  <Badge variant="secondary" className="hidden w-14 sm:inline-flex">
-                    text
-                  </Badge>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove field ${index + 1}`}
-                    onClick={() => removeRow(row.key)}
-                    disabled={rows.length === 1}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-                {error && <p className="px-1 text-xs text-destructive">{error}</p>}
-              </div>
-            );
-          })}
-          <Button type="button" variant="outline" size="sm" onClick={addRow}>
-            <PlusIcon data-icon="inline-start" />
-            Add field
-          </Button>
+        <CardContent>
+          <FieldBuilder
+            rows={rows}
+            onChange={(next) => {
+              setRows(next);
+              setApiError(null);
+            }}
+            errors={showErrors ? { ...rowErrors, ...serverRowErrors } : serverRowErrors}
+          />
         </CardContent>
         <CardFooter className="justify-between gap-4 border-t bg-muted/30 py-4">
           <p className="text-xs text-muted-foreground">
-            {rows.length} field{rows.length === 1 ? "" : "s"} · More field types (number, money,
-            date…) are coming.
+            {rows.length} field{rows.length === 1 ? "" : "s"} · Values are normalized by type and
+            checked against your constraints.
           </p>
           <Button type="submit" disabled={submitting || (showErrors && hasErrors)}>
             {submitting ? (
