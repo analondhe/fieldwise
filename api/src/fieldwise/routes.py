@@ -67,6 +67,7 @@ def _values_view(snapshot: RunSnapshot, document_id: str) -> dict[str, Any]:
             "status_detail": row["status_detail"] if row else None,
             "original_value": json.loads(row["original_value_json"]) if row else None,
             "page": row["page"] if row else None,
+            "original_page": row["original_page"] if row else None,
             "source_text": row["source_text"] if row else None,
         }
     return view

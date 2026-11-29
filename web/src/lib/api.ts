@@ -45,7 +45,10 @@ export interface ExtractedValue {
   status_detail: string | null;
   /** What the model returned, as printed in the document. */
   original_value: string | string[] | null;
+  /** Page where the source text was found (falls back to the page the model reported). */
   page: number | null;
+  /** Page the model reported. */
+  original_page: number | null;
   source_text: string | null;
 }
 

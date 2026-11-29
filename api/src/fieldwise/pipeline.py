@@ -1,12 +1,13 @@
 """Per-document extraction: call the model client, keep only defined fields, check, persist.
 
-Ticket 03 adds the source check; ticket 04 adds the single retry.
+Ticket 04 adds the single retry.
 """
 
-from fieldwise.checks import type_check
+from fieldwise.checks import TextLayer, check_value
 from fieldwise.db import Database
 from fieldwise.fields import RuntimeSchema
 from fieldwise.model_client import DocumentInput, ModelClient
+from fieldwise.pdf import text_layer
 from fieldwise.storage import Storage
 
 
@@ -19,11 +20,23 @@ class ExtractionPipeline:
     def process_document(
         self, document_id: str, filename: str, stored_path: str, schema: RuntimeSchema
     ) -> None:
-        document = DocumentInput(filename=filename, pdf_bytes=self.storage.read_pdf(stored_path))
+        pdf_bytes = self.storage.read_pdf(stored_path)
+        document = DocumentInput(filename=filename, pdf_bytes=pdf_bytes)
         raw = self.model_client.extract(document, schema)
         outputs = schema.parse(raw.output)  # output filter: undefined keys are dropped here
+        layer = TextLayer(text_layer(pdf_bytes))  # local text, used only for the source check
         checked = {
-            f.name: (outputs[f.name], type_check(f, outputs[f.name].value)) for f in schema.fields
+            f.name: (
+                outputs[f.name],
+                check_value(
+                    f,
+                    outputs[f.name].value,
+                    outputs[f.name].page,
+                    outputs[f.name].source_text,
+                    layer,
+                ),
+            )
+            for f in schema.fields
         }
         self.db.save_extraction(
             document_id,

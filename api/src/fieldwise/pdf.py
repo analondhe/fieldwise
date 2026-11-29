@@ -22,3 +22,22 @@ def page_count(content: bytes) -> int:
     if count == 0:
         raise UnreadablePdf("the PDF has no pages")
     return count
+
+
+def text_layer(content: bytes) -> list[str]:
+    """Per-page text extracted locally (index 0 = page 1). Used only for the source check.
+
+    A page with no extractable text (a scan) yields "". Never raises: an unreadable text
+    layer just means nothing can be source-checked.
+    """
+    try:
+        with pdfplumber.open(io.BytesIO(content)) as pdf:
+            pages = []
+            for page in pdf.pages:
+                try:
+                    pages.append(page.extract_text() or "")
+                except Exception:
+                    pages.append("")
+            return pages
+    except Exception:
+        return []

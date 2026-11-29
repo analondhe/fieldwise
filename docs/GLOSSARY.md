@@ -13,11 +13,11 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Extracted value** | A field's value for one document, with page, source text, status, and flags. |
 | **Source text** | The verbatim text from the PDF that the model says a value came from. |
 | **Text layer** | Per-page text extracted locally from the PDF, used only for the source check. |
-| **Source check** | Verifying that a value's source text actually appears in the document's text layer. |
+| **Source check** | Verifying that a value's source text actually appears in the document's text layer, and that the value appears in its source text (ADR 0017). |
 | **Type check** | Verifying that a value parses as its field type and meets its constraints; also normalizes it. |
 | **Status** | Deterministic trust label per field: `missing`, `invalid`, `unverified`, `verified` (that precedence). |
-| **Status detail** | The reason a value is `invalid` (or a required field is `missing`), e.g. "ambiguous date". |
-| **Original model value** | The value exactly as the model copied it from the document, before normalization ("as printed"). |
+| **Status detail** | Why a value has its status (e.g. "ambiguous date", "source text not found"), or a note such as a page correction. |
+| **Original model value** | The value exactly as the model copied it from the document, before normalization ("as printed"). Likewise, **original page** is the page the model reported. |
 | **Retry** | One extra model call per document that asks only for fields that were not `verified`. |
 | **Lineage** | Where a value came from and what happened to it: page, source text, status, retried, edited, original model value. |
 | **Review** | The step where the user inspects results, edits values, and selects fields. |

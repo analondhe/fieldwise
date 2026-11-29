@@ -322,6 +322,14 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
                           </TableCell>
                           <TableCell className="text-right align-top tabular-nums">
                             {v.page ?? "—"}
+                            {v.original_page !== v.page && v.page !== null && (
+                              <div
+                                className="text-xs text-muted-foreground"
+                                title="The page the model reported"
+                              >
+                                model: {v.original_page ?? "—"}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell className="align-top whitespace-normal">
                             {v.source_text ? (
@@ -343,8 +351,9 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
         </Card>
       ))}
       <p className="text-xs text-muted-foreground">
-        Statuses are computed by code, not by the model. Checking source text against the
-        document, editing, and export arrive in the next releases.
+        Statuses are computed by code, not by the model: a value is verified only when its
+        source text is in the PDF and the value is in its source text. Editing and export
+        arrive in the next releases.
       </p>
     </div>
   );

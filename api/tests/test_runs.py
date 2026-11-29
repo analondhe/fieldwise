@@ -53,9 +53,10 @@ def test_happy_path_one_pdf_text_fields(client, fake):
     assert document["values"] == {
         name: {
             **raw,
-            "status": "unverified",  # valid; the source check (ticket 03) can verify it
+            "status": "verified",  # valid, and quoted from the real PDF text
             "status_detail": None,
             "original_value": raw["value"],
+            "original_page": raw["page"],
         }
         for name, raw in INVOICE_EXTRACTION.items()
     }
@@ -108,6 +109,7 @@ def test_fields_the_model_did_not_return_still_get_one_entry(client, fake):
         "status_detail": None,
         "original_value": None,
         "page": None,
+        "original_page": None,
         "source_text": None,
     }
     assert values["vendor_name"] == empty

@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–02 done**: upload one PDF, define typed fields with constraints, extract with Claude, see normalized values with `missing` / `invalid` / `unverified` statuses. The source check, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–03 done**: upload one PDF, define typed fields with constraints, extract with Claude, see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text). Retry, multi-document runs, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -34,7 +34,7 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 |---|---|
 | `POST /v1/runs` | Multipart: `files` (PDF; 1 per run until ticket 05) and `fields` (JSON array of field definitions, below). Returns `202` with the run, state `pending`. |
 | `GET /v1/runs/{id}` | State (`pending` → `processing` → `ready_for_review`), progress, per-document state and error. Poll this. |
-| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `original_value` (as printed), `page`, `source_text`. `409 run_not_ready` until processed. |
+| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `original_value` (as printed), `page` (where the source text was found), `original_page` (as reported), `source_text`. `409 run_not_ready` until processed. |
 | `GET /health` | Liveness. |
 
 **Field definitions:** `name` (letters, digits, underscores), `type`, `description`, `required`, and for `text` / `list_of_text` an optional `pattern` (regular expression, full match) and `allowed_values` (matched ignoring case).
@@ -48,7 +48,13 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 | `boolean` | true / false | `Yes`, `☑` → `true` |
 | `list_of_text` | array of strings | one item per entry |
 
-**Statuses** are computed by code ([ADR 0005](docs/adr/0005-deterministic-statuses.md)): `missing` (no value), `invalid` (can't be read as its type, or fails a constraint; `status_detail` says why), `unverified` (valid; the source check arrives in ticket 03), `verified`. Ambiguous values such as `03/04/2023` or `1,234` are `invalid` rather than guessed ([ADR 0016](docs/adr/0016-model-copies-raw-code-normalizes.md)).
+**Statuses** are computed by code ([ADR 0005](docs/adr/0005-deterministic-statuses.md)), in this precedence:
+- `missing`: no value.
+- `invalid`: can't be read as its type, or fails a constraint. Ambiguous values such as `03/04/2023` or `1,234` are invalid rather than guessed ([ADR 0016](docs/adr/0016-model-copies-raw-code-normalizes.md)).
+- `unverified`: valid, but the source check failed: the quoted source text isn't in the PDF's text layer, the value isn't in its source text, or the page is a scan ([ADR 0017](docs/adr/0017-source-check-rules.md)).
+- `verified`: valid, the source text is in the PDF, and the value is in the source text.
+
+`status_detail` gives the reason, or notes a page correction.
 
 ```bash
 curl -s -X POST localhost:8000/v1/runs \
@@ -76,7 +82,7 @@ npm install
 API_URL=http://localhost:8000 npm run dev    # http://localhost:3000
 ```
 
-Tests drive the HTTP API only; the model client is the single substitution point ([ADR 0011](docs/adr/0011-testing-and-evals.md)). The test PDF is a sample invoice from [invoice2data](https://github.com/invoice-x/invoice2data) (MIT, fictional data).
+Tests drive the HTTP API only; the model client is the single substitution point ([ADR 0011](docs/adr/0011-testing-and-evals.md)). Test PDFs are sample invoices from [invoice2data](https://github.com/invoice-x/invoice2data) (MIT) plus a rendered "scan"; see `api/tests/fixtures/README.md`.
 
 ## Why
 
@@ -144,6 +150,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0014 Single worker thread](docs/adr/0014-single-worker-thread.md)
   - [0015 Web reaches the API through a Next.js rewrite](docs/adr/0015-web-proxies-api.md)
   - [0016 The model copies values as printed; code normalizes](docs/adr/0016-model-copies-raw-code-normalizes.md)
+  - [0017 Source check rules](docs/adr/0017-source-check-rules.md)
 
 ## Roadmap
 
@@ -153,7 +160,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 |---|---|---|---|
 | 01 | Walking skeleton: one PDF, text fields, end to end | — | done |
 | 02 | Field definition builder and scalar types | 01 | done |
-| 03 | Source check and lineage | 02 | — |
+| 03 | Source check and lineage | 02 | done |
 | 04 | Single automatic retry | 03 | — |
 | 05 | Multi-document runs | 01 | — |
 | 06 | Review grid and confirmation | 03, 05 | — |

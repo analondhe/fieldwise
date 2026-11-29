@@ -1,11 +1,15 @@
 """Checks that assign each extracted value a status (ADR 0005). Pure functions, no I/O.
 
-The type check parses the value as printed (ADR 0016), normalizes it, and applies the
-field's constraints. It never guesses: a value with two plausible readings is invalid.
-The source check (ticket 03) decides between `unverified` and `verified`.
+- The type check parses the value as printed (ADR 0016), normalizes it, and applies the
+  field's constraints. It never guesses: a value with two plausible readings is invalid.
+- The source check (ADR 0017) decides between `unverified` and `verified`: the source
+  text must be in the document's text layer and the value must be in the source text.
+
+Precedence: missing → invalid → unverified → verified.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -26,11 +30,26 @@ class Status(StrEnum):
 class CheckResult:
     status: Status
     value: Any  # normalized, JSON-ready; None when missing or unparseable
-    detail: str | None = None  # why the value is missing or invalid
+    detail: str | None = None  # why the value has its status
+    page: int | None = None  # where the source text was found, else the reported page
 
 
 class _Invalid(Exception):
     pass
+
+
+def check_value(
+    field: FieldDefinition,
+    raw_value: Any,
+    page: int | None,
+    source_text: str | None,
+    text_layer: "TextLayer",
+) -> CheckResult:
+    """Run every check for one extracted value and return its status."""
+    result = type_check(field, raw_value)
+    if result.status is not Status.UNVERIFIED:
+        return CheckResult(result.status, result.value, result.detail, page)
+    return source_check(raw_value, result.value, page, source_text, text_layer)
 
 
 def type_check(field: FieldDefinition, raw: Any) -> CheckResult:
@@ -315,3 +334,94 @@ def _check_text(field: FieldDefinition, item: str) -> tuple[str, str | None]:
     if field.pattern is not None and re.fullmatch(field.pattern, item) is None:
         return item, f"“{item}” does not match the pattern {field.pattern}."
     return item, None
+
+
+# --- source check (ADR 0017) ------------------------------------------------
+
+
+def _match_key(text: str) -> str:
+    """Case-, whitespace- and punctuation-insensitive form used for all text matching."""
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(ch for ch in folded if ch.isalnum())
+
+
+class TextLayer:
+    """A document's per-page text, prepared for matching."""
+
+    def __init__(self, pages: list[str]):
+        self._pages = [_match_key(p) for p in pages]
+
+    @property
+    def page_count(self) -> int:
+        return len(self._pages)
+
+    def has_text(self, page: int) -> bool:
+        return 1 <= page <= len(self._pages) and bool(self._pages[page - 1])
+
+    def find(self, text: str, preferred_page: int | None) -> int | None:
+        """Page number containing `text` (already a match key), preferring the given page."""
+        if preferred_page is not None and self.has_text(preferred_page):
+            if text in self._pages[preferred_page - 1]:
+                return preferred_page
+        for number, page_text in enumerate(self._pages, start=1):
+            if text in page_text:
+                return number
+        return None
+
+
+def source_check(
+    raw_value: Any,
+    value: Any,
+    page: int | None,
+    source_text: str | None,
+    text_layer: TextLayer,
+) -> CheckResult:
+    """For a value that passed the type check: `verified` or `unverified` (with reason)."""
+
+    def unverified(detail: str) -> CheckResult:
+        return CheckResult(Status.UNVERIFIED, value, detail, page)
+
+    source_key = _match_key(source_text or "")
+    if not source_key:
+        return unverified("No source text was returned, so the value can't be checked.")
+    if not any(text_layer.has_text(n) for n in range(1, text_layer.page_count + 1)):
+        return unverified("The document has no text layer (scanned), so it can't be checked.")
+
+    found = text_layer.find(source_key, page)
+    if found is None:
+        if (
+            page is not None
+            and 1 <= page <= text_layer.page_count
+            and not text_layer.has_text(page)
+        ):
+            return unverified(
+                f"Page {page} has no text layer (scanned), and the source text isn't on any "
+                "other page."
+            )
+        return unverified("The source text was not found in the document.")
+
+    if isinstance(raw_value, list):
+        for item in raw_value:
+            item_key = _match_key(str(item)) if item is not None else ""
+            if item_key and text_layer.find(item_key, found) is None:
+                return CheckResult(
+                    Status.UNVERIFIED,
+                    value,
+                    f"The item “{item}” was not found in the document.",
+                    found,
+                )
+    else:
+        raw_key = _match_key(str(raw_value))
+        if raw_key not in source_key:
+            return CheckResult(
+                Status.UNVERIFIED,
+                value,
+                f"The value “{raw_value}” does not appear in its source text.",
+                found,
+            )
+
+    detail = None
+    if found != page:
+        reported = f"page {page}" if page is not None else "no page"
+        detail = f"Found on page {found}; the model reported {reported}."
+    return CheckResult(Status.VERIFIED, value, detail, found)

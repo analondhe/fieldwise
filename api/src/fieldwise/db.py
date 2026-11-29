@@ -69,6 +69,8 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE extracted_values ADD COLUMN status TEXT",
         "ALTER TABLE extracted_values ADD COLUMN status_detail TEXT",
     ],
+    # 2 — ticket 03: `page` becomes where the source text was found; keep the model's page
+    ["ALTER TABLE extracted_values ADD COLUMN original_page INTEGER"],
 ]
 
 
@@ -257,20 +259,22 @@ class Database:
     ) -> None:
         """Persist one checked value per defined field and mark the document done, atomically.
 
-        `value_json` holds the normalized value; `original_value_json` what the model returned.
+        `value_json` holds the normalized value and `page` where the source text was found;
+        `original_value_json` and `original_page` are what the model returned.
         """
         with self.connect() as conn:
             conn.execute("DELETE FROM extracted_values WHERE document_id = ?", (document_id,))
             conn.executemany(
                 "INSERT INTO extracted_values (document_id, field_name, value_json,"
-                " original_value_json, page, source_text, status, status_detail)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " original_value_json, page, original_page, source_text, status, status_detail)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         document_id,
                         name,
                         json.dumps(check.value),
                         json.dumps(raw.value),
+                        check.page,
                         raw.page,
                         raw.source_text,
                         check.status.value,
