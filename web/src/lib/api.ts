@@ -43,6 +43,8 @@ export interface ExtractedValue {
   value: NormalizedValue;
   status: FieldStatus;
   status_detail: string | null;
+  /** Asked for again in the one retry call because the first answer wasn't verified. */
+  retried: boolean;
   /** What the model returned, as printed in the document. */
   original_value: string | string[] | null;
   /** Page where the source text was found (falls back to the page the model reported). */

@@ -7,6 +7,7 @@ schema; forced tool choice is not available on current Claude models.
 
 import base64
 import json
+from collections.abc import Mapping
 
 import anthropic
 
@@ -17,7 +18,7 @@ from fieldwise.model_client.base import (
     RawExtraction,
     Usage,
 )
-from fieldwise.model_client.prompt import SYSTEM_PROMPT, field_list
+from fieldwise.model_client.prompt import SYSTEM_PROMPT, request_text
 
 MAX_TOKENS = 16000
 # Server-side refusal fallback is available for these model families (not Haiku).
@@ -31,7 +32,12 @@ class ClaudeModelClient:
         self.model = model
         self._client = client or anthropic.Anthropic()
 
-    def extract(self, document: DocumentInput, schema: RuntimeSchema) -> RawExtraction:
+    def extract(
+        self,
+        document: DocumentInput,
+        schema: RuntimeSchema,
+        hints: Mapping[str, str] | None = None,
+    ) -> RawExtraction:
         extra: dict = {}
         if self.model.startswith(_FALLBACK_PREFIXES):
             extra = {"betas": [_FALLBACK_BETA], "fallbacks": "default"}
@@ -54,8 +60,7 @@ class ClaudeModelClient:
                             },
                             {
                                 "type": "text",
-                                "text": "Extract these fields from the document:\n"
-                                + field_list(schema),
+                                "text": request_text(schema, hints),
                             },
                         ],
                     }

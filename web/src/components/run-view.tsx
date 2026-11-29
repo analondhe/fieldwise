@@ -11,6 +11,7 @@ import {
   FileJsonIcon,
   FileTextIcon,
   Loader2Icon,
+  RotateCcwIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,6 +20,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Table,
   TableBody,
@@ -315,7 +317,10 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
                             <ValueCell value={v} />
                           </TableCell>
                           <TableCell className="align-top whitespace-normal">
-                            <StatusBadge status={v.status} required={definition?.required} />
+                            <div className="flex flex-wrap items-center gap-1">
+                              <StatusBadge status={v.status} required={definition?.required} />
+                              {v.retried && <RetriedMark verified={v.status === "verified"} />}
+                            </div>
                             {v.status_detail && (
                               <p className="mt-1 text-xs text-muted-foreground">{v.status_detail}</p>
                             )}
@@ -356,6 +361,26 @@ function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
         arrive in the next releases.
       </p>
     </div>
+  );
+}
+
+function RetriedMark({ verified }: { verified: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground" />
+        }
+      >
+        <RotateCcwIcon className="size-3" />
+        Retried
+      </TooltipTrigger>
+      <TooltipContent>
+        {verified
+          ? "The first answer wasn't verified; the retry fixed it."
+          : "The first answer wasn't verified, so it was asked for once more, with the reason."}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

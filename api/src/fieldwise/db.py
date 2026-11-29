@@ -71,6 +71,8 @@ MIGRATIONS: list[list[str]] = [
     ],
     # 2 — ticket 03: `page` becomes where the source text was found; keep the model's page
     ["ALTER TABLE extracted_values ADD COLUMN original_page INTEGER"],
+    # 3 — ticket 04: which fields were asked for again in the retry call
+    ["ALTER TABLE extracted_values ADD COLUMN retried INTEGER NOT NULL DEFAULT 0"],
 ]
 
 
@@ -253,6 +255,7 @@ class Database:
         self,
         document_id: str,
         values: dict[str, tuple[FieldOutput, CheckResult]],
+        retried: set[str],
         model: str,
         input_tokens: int,
         output_tokens: int,
@@ -266,8 +269,8 @@ class Database:
             conn.execute("DELETE FROM extracted_values WHERE document_id = ?", (document_id,))
             conn.executemany(
                 "INSERT INTO extracted_values (document_id, field_name, value_json,"
-                " original_value_json, page, original_page, source_text, status, status_detail)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " original_value_json, page, original_page, source_text, status, status_detail,"
+                " retried) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         document_id,
@@ -279,6 +282,7 @@ class Database:
                         raw.source_text,
                         check.status.value,
                         check.detail,
+                        int(name in retried),
                     )
                     for name, (raw, check) in values.items()
                 ],

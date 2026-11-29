@@ -7,13 +7,14 @@ schema, routed only to providers that enforce it and don't keep the documents.
 
 import base64
 import json
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
 
 from fieldwise.fields import RuntimeSchema
 from fieldwise.model_client.base import DocumentInput, ModelClientError, RawExtraction, Usage
-from fieldwise.model_client.prompt import SYSTEM_PROMPT, field_list
+from fieldwise.model_client.prompt import SYSTEM_PROMPT, request_text
 from fieldwise.pdf import UnreadablePdf, render_pages
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -42,7 +43,12 @@ class OpenRouterModelClient:
         self._reasoning_effort = reasoning_effort or None
         self._http = http_client or httpx.Client(timeout=TIMEOUT_SECONDS)
 
-    def extract(self, document: DocumentInput, schema: RuntimeSchema) -> RawExtraction:
+    def extract(
+        self,
+        document: DocumentInput,
+        schema: RuntimeSchema,
+        hints: Mapping[str, str] | None = None,
+    ) -> RawExtraction:
         if not self._api_key:
             raise ModelClientError(_NO_CREDENTIALS)
         try:
@@ -64,8 +70,8 @@ class OpenRouterModelClient:
         content.append(
             {
                 "type": "text",
-                "text": f"The document has {len(pages)} page(s), shown above in order. "
-                "Extract these fields from it:\n" + field_list(schema),
+                "text": f"The document has {len(pages)} page(s), shown above in order.\n"
+                + request_text(schema, hints),
             }
         )
         body = {

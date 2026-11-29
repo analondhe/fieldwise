@@ -1,5 +1,7 @@
 """Instructions shared by every model client, so all providers are asked the same thing."""
 
+from collections.abc import Mapping
+
 from fieldwise.fields import RuntimeSchema, type_hint
 
 SYSTEM_PROMPT = """\
@@ -14,7 +16,9 @@ and date formats as they appear. Include only the value, not its label. For list
 return one array item per entry, each copied as printed.
   - page: the 1-based page number the value appears on, or null if value is null.
   - source_text: the exact text copied verbatim from the document that the value comes \
-from (a short span, typically the label and the value), or null if value is null.
+from: a short span from a single line that contains the value. Include the label only if \
+it is on the same line; if the label is above the value or in another column, quote just \
+the value's line. Null if value is null.
 - Never guess or infer a value that is not in the document. Return null instead.
 - source_text must be copied character for character from the document; do not \
 paraphrase, reformat, or combine text from different places."""
@@ -26,3 +30,15 @@ def field_list(schema: RuntimeSchema) -> str:
         description = f.description.strip() or "(no description)"
         lines.append(f"- {f.name} ({type_hint(f.type)}): {description}")
     return "\n".join(lines)
+
+
+def request_text(schema: RuntimeSchema, hints: Mapping[str, str] | None = None) -> str:
+    """The user-turn instruction: the fields to extract, plus retry hints (ADR 0019)."""
+    text = "Extract these fields from the document:\n" + field_list(schema)
+    if hints:
+        lines = [f"- {name}: {hint}" for name, hint in hints.items() if name in schema.names]
+        text += (
+            "\n\nThis is a second attempt for these fields. Automatic checks rejected the "
+            "first attempt for these reasons:\n" + "\n".join(lines)
+        )
+    return text

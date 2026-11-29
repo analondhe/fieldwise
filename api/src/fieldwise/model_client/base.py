@@ -1,5 +1,6 @@
 """The provider-agnostic model client interface (ADR 0003)."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -36,6 +37,15 @@ class ModelClientError(Exception):
 
 
 class ModelClient(Protocol):
-    def extract(self, document: DocumentInput, schema: RuntimeSchema) -> RawExtraction:
-        """Extract the schema's fields from the PDF: value, page, and verbatim source text."""
+    def extract(
+        self,
+        document: DocumentInput,
+        schema: RuntimeSchema,
+        hints: Mapping[str, str] | None = None,
+    ) -> RawExtraction:
+        """Extract the schema's fields from the PDF: value, page, and verbatim source text.
+
+        `hints` (field name -> why the first attempt failed) is set on the retry call
+        (ADR 0019); providers pass it to the model with the field list.
+        """
         ...

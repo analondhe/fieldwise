@@ -18,7 +18,7 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Status** | Deterministic trust label per field: `missing`, `invalid`, `unverified`, `verified` (that precedence). |
 | **Status detail** | Why a value has its status (e.g. "ambiguous date", "source text not found"), or a note such as a page correction. |
 | **Original model value** | The value exactly as the model copied it from the document, before normalization ("as printed"). Likewise, **original page** is the page the model reported. |
-| **Retry** | One extra model call per document that asks only for fields that were not `verified`. |
+| **Retry** | One extra model call per document that asks only for fields that were not `verified`, telling the model why each failed (ADR 0019). A retried value replaces the original only if its status is better. |
 | **Lineage** | Where a value came from and what happened to it: page, source text, status, retried, edited, original model value. |
 | **Review** | The step where the user inspects results, edits values, and selects fields. |
 | **Edit** | A user correction to a value; re-validated, flagged `edited`, original model value kept. |

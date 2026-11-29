@@ -1,6 +1,6 @@
 # Handoff — Fieldwise
 
-Last updated: 2026-11-28 (after ticket 03). Read this first in a new session, then follow the links.
+Last updated: 2026-11-29 (after ticket 04). Read this first in a new session, then follow the links.
 
 ## What Fieldwise is
 
@@ -10,13 +10,13 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Tickets 01–03 done 2026-11-28.** Upload one PDF + typed fields (with required/pattern/allowed values) → Claude extraction in a background worker → normalized values with all four statuses (source check against the local text layer) on the results page. Retry, multi-doc, review, exports not built yet.
+- **Design: complete. Tickets 01–04 done (2026-11-28/29).** Upload one PDF + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses on the results page. Multi-doc, review, exports not built yet.
 - Repo: remote `github.com/analondhe/fieldwise` (**PRIVATE — do not make public, publish, or link it anywhere until the owner says so**). Two local clones exist: `~/orca/fieldwise` (where ticket 01 was built) and `~/code/fieldwise` (pull before working there).
 - Branch `main`.
 
-### What exists (tickets 01–03)
-- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py`.
-- `api/tests/` — 140 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
+### What exists (tickets 01–04)
+- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py` (first call → checks → one retry with hints → keep better status → persist).
+- `api/tests/` — 149 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence; `test_retry.py`: retry paths and hints). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
 - `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs/new` (field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (status badges in `components/status-badge.tsx`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
 - `docker-compose.yml` — `api` (port 8000, `./data` mounted at `/data`) + `web` (port 3000). `.env.example` lists env vars.
 
@@ -28,7 +28,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - `max_files_per_run` is 1 (`config.py`); ticket 05 raises it to 20.
 - Schema changes go in `db.py` `MIGRATIONS` (applied in order, tracked by `PRAGMA user_version`); never edit the baseline `SCHEMA`.
 - `verified` requires the source text in the PDF **and** the value inside the source text (owner's choice, ADR 0017). Results' `page` is where the text was found; `original_page` is the model's.
-- Ticket 04 (retry) should re-run `check_value` with the same `TextLayer` for retried fields; build the text layer once per document.
+- Retry (ADR 0019): hints are code-generated; the fake takes several responses per document (`fake.script(name, first, retry)`). Prompt rule that matters for image-reading models: quote from a single line (labels above values are not adjacent in the text layer).
 - Owner chose "model copies raw, code parses" (ADR 0016): ambiguous dates/amounts are `invalid`. If that proves too strict, the ADR suggests a per-field format hint — ask the owner first.
 - dnd-kit was skipped (unmaintained since 2024); reorder is native drag + keyboard + menu.
 - **OpenRouter + Qwen3.8-27B ran live on 2026-11-29** (sample invoice, 6 fields): all 6 values correct; 3 verified, 3 unverified because the PDF text layer puts labels and values on separate lines (quote "Invoice Date: 03/20/2023" isn't contiguous text) and the product quote joined separate table lines. No confident-wrong. 17 s, 2,550 in / 3,376 out tokens (~$0.007; mostly Qwen reasoning tokens). The owner's key is in the git-ignored `.env` (mode 600). The Claude path has still not run live (no Anthropic key).
@@ -40,7 +40,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 | Doc | Purpose |
 |---|---|
 | `docs/spec/v1.md` | Full spec: problem, 64 user stories, implementation & testing decisions, out of scope. **Source of truth.** |
-| `docs/adr/0001`–`0018` | One decision record per design choice, with reasoning. Respect them. |
+| `docs/adr/0001`–`0019` | One decision record per design choice, with reasoning. Respect them. |
 | `docs/GLOSSARY.md` | Domain vocabulary. Use these terms in code, tests, docs. |
 | `.scratch/fieldwise-v1/issues/01`–`11` | Implementation tickets (vertical slices), each with "Blocked by" and acceptance criteria. This is the issue tracker (local files). |
 | `README.md` | Overview, stack, roadmap table. |
@@ -76,7 +76,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 04 (single retry).** Tickets 05 and 09 are also unblocked.
+**Next step: ticket 05 (multi-document runs).** Ticket 09 (MLflow tracing) is also unblocked; 06 needs 05.
 
 ## Working preferences of the owner
 
@@ -88,7 +88,8 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Open items
 
-- Source check vs table layouts: correct values quoted as "label + value" across text-layer lines end up `unverified`. Option: accept a quote whose lines each appear on the page (value must still be in the quote); needs an ADR 0017 amendment. Ask the owner (raised 2026-11-29, undecided).
+- Source check vs table layouts: largely solved by the single-line quoting rule (2026-11-29, sample invoice 6/6 verified). The fallback idea (accept a quote whose lines each appear on the page) is no longer needed unless the eval shows otherwise.
+- Qwen sometimes expands abbreviations in quotes ("Rechnungsnummer" for "Rechnungsnr."), which correctly fails the source check; the retry didn't fix it on the German sample.
 - Qwen thinking is now off by default (owner's choice, 2026-11-29): same invoice, same 3 verified / 3 unverified, output 381 vs 3,376 tokens, 2 s vs 17 s, ~$0.001 vs ~$0.007. One difference: for `products` it returned the description line "Acme beeswax" instead of the name "Beeswax XL". Confirm accuracy in the eval (ticket 10); compare `FIELDWISE_OPENROUTER_REASONING_EFFORT=none` vs `low`.
 - Dates with non-English month names (`7. Mai 2014`, `20 mars 2023`) are `invalid` because only English names are parsed. Adding German/French/Spanish month names fits ADR 0016 (no ambiguity) — ask the owner whether to add it.
 - Locate the Data Onboarding Agent repo to reuse UI/test patterns (check the owner's GitHub repos).

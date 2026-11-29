@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–03 done**: upload one PDF, define typed fields with constraints, extract with Claude, see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text). Retry, multi-document runs, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–04 done**: upload one PDF, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Multi-document runs, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -40,7 +40,7 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 |---|---|
 | `POST /v1/runs` | Multipart: `files` (PDF; 1 per run until ticket 05) and `fields` (JSON array of field definitions, below). Returns `202` with the run, state `pending`. |
 | `GET /v1/runs/{id}` | State (`pending` → `processing` → `ready_for_review`), progress, per-document state and error. Poll this. |
-| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `original_value` (as printed), `page` (where the source text was found), `original_page` (as reported), `source_text`. `409 run_not_ready` until processed. |
+| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `retried`, `original_value` (as printed), `page` (where the source text was found), `original_page` (as reported), `source_text`. `409 run_not_ready` until processed. |
 | `GET /health` | Liveness. |
 
 **Field definitions:** `name` (letters, digits, underscores), `type`, `description`, `required`, and for `text` / `list_of_text` an optional `pattern` (regular expression, full match) and `allowed_values` (matched ignoring case).
@@ -60,7 +60,7 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 - `unverified`: valid, but the source check failed: the quoted source text isn't in the PDF's text layer, the value isn't in its source text, or the page is a scan ([ADR 0017](docs/adr/0017-source-check-rules.md)).
 - `verified`: valid, the source text is in the PDF, and the value is in the source text.
 
-`status_detail` gives the reason, or notes a page correction.
+`status_detail` gives the reason, or notes a page correction. Fields that aren't `verified` after the first call are asked for **once more**, with that reason, and the better answer is kept (`retried: true`, [ADR 0019](docs/adr/0019-retry-with-reasons.md)).
 
 ```bash
 curl -s -X POST localhost:8000/v1/runs \
@@ -158,6 +158,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0016 The model copies values as printed; code normalizes](docs/adr/0016-model-copies-raw-code-normalizes.md)
   - [0017 Source check rules](docs/adr/0017-source-check-rules.md)
   - [0018 OpenRouter provider for open models](docs/adr/0018-openrouter-provider-for-open-models.md)
+  - [0019 Retry with reasons](docs/adr/0019-retry-with-reasons.md)
 - Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
 ## Roadmap
@@ -169,7 +170,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 01 | Walking skeleton: one PDF, text fields, end to end | — | done |
 | 02 | Field definition builder and scalar types | 01 | done |
 | 03 | Source check and lineage | 02 | done |
-| 04 | Single automatic retry | 03 | — |
+| 04 | Single automatic retry | 03 | done |
 | 05 | Multi-document runs | 01 | — |
 | 06 | Review grid and confirmation | 03, 05 | — |
 | 07 | Exports and output filter | 06 | — |
