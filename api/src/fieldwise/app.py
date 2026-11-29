@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from fieldwise.config import Settings
+from fieldwise.config import ModelProvider, Settings
 from fieldwise.db import Database
 from fieldwise.errors import install_error_handlers
 from fieldwise.model_client import ModelClient
@@ -14,17 +14,31 @@ from fieldwise.storage import Storage
 from fieldwise.worker import Worker
 
 
+def build_model_client(settings: Settings) -> ModelClient:
+    """The real model client for the configured provider (ADR 0003, 0018)."""
+    if settings.model_provider is ModelProvider.OPENROUTER:
+        from fieldwise.model_client.openrouter import OpenRouterModelClient
+
+        key = settings.openrouter_api_key
+        return OpenRouterModelClient(
+            model=settings.resolved_model,
+            api_key=key.get_secret_value() if key else None,
+            max_pages=settings.max_image_pages,
+        )
+    from fieldwise.model_client.claude import ClaudeModelClient
+
+    return ClaudeModelClient(model=settings.resolved_model)
+
+
 def create_app(
     settings: Settings | None = None, model_client: ModelClient | None = None
 ) -> FastAPI:
-    """Build the API. Tests pass a fake `model_client`; otherwise Claude is used."""
+    """Build the API. Tests pass a fake `model_client`; otherwise the configured provider."""
     settings = settings or Settings()
     logging.basicConfig(level=logging.INFO)
 
     if model_client is None:
-        from fieldwise.model_client.claude import ClaudeModelClient
-
-        model_client = ClaudeModelClient(model=settings.model)
+        model_client = build_model_client(settings)
 
     db = Database(settings.database_path)
     storage = Storage(settings.uploads_dir)

@@ -1,6 +1,6 @@
 # 0003: Claude behind a provider-agnostic model interface
 
-Date: 2026-11-27 · Status: accepted
+Date: 2026-11-27 · Status: accepted · Amended by: [0018](0018-openrouter-provider-for-open-models.md) (OpenRouter as a second provider)
 
 ## Context
 Claude handles text and vision PDFs natively. Building a multi-provider abstraction (e.g. LiteLLM) up front costs time.

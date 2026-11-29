@@ -41,3 +41,22 @@ def text_layer(content: bytes) -> list[str]:
             return pages
     except Exception:
         return []
+
+
+def render_pages(content: bytes, dpi: int = 150, max_pages: int | None = None) -> list[bytes]:
+    """Render each page to a JPEG, for models that read page images (ADR 0018)."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(content)
+    try:
+        if max_pages is not None and len(pdf) > max_pages:
+            raise UnreadablePdf(f"the PDF has {len(pdf)} pages; the limit is {max_pages}")
+        images = []
+        for page in pdf:
+            image = page.render(scale=dpi / 72).to_pil().convert("RGB")
+            buffer = io.BytesIO()
+            image.save(buffer, format="JPEG", quality=85)
+            images.append(buffer.getvalue())
+        return images
+    finally:
+        pdf.close()

@@ -6,10 +6,10 @@ Extract only the fields you choose from any PDF, with every value verified again
 
 ## Quick start
 
-Requires Docker and an [Anthropic API key](https://platform.claude.com/).
+Requires Docker and a key for one model provider: [Anthropic](https://platform.claude.com/) (Claude, default) or [OpenRouter](https://openrouter.ai/) (open-weight models such as Qwen, [ADR 0018](docs/adr/0018-openrouter-provider-for-open-models.md)).
 
 ```bash
-cp .env.example .env          # then set ANTHROPIC_API_KEY
+cp .env.example .env          # then set your key (and FIELDWISE_MODEL_PROVIDER=openrouter for Qwen)
 docker compose up --build
 ```
 
@@ -22,9 +22,14 @@ Uploaded PDFs and the SQLite database live in `./data/` (git-ignored). Stop with
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | yes | — | Claude API key, read by the Anthropic SDK |
-| `FIELDWISE_MODEL` | no | `claude-sonnet-5-5` | Extraction model, e.g. `claude-haiku-5-5` |
+| `FIELDWISE_MODEL_PROVIDER` | no | `anthropic` | `anthropic` (Claude reads the PDF natively) or `openrouter` (pages sent as images) |
+| `FIELDWISE_MODEL` | no | `claude-sonnet-5-5` / `qwen/qwen3.8-27b` | Model for the chosen provider |
+| `ANTHROPIC_API_KEY` | with `anthropic` | — | Claude API key, read by the Anthropic SDK |
+| `OPENROUTER_API_KEY` | with `openrouter` | — | OpenRouter key |
+| `FIELDWISE_MAX_IMAGE_PAGES` | no | `30` | Page limit when pages are sent as images |
 | `FIELDWISE_DATA_DIR` | no | `data` (`/data` in Docker) | SQLite database and uploaded PDFs |
+
+With OpenRouter, requests only go to providers that enforce the JSON schema and don't store or train on your documents. Model options are compared in the [model research note](docs/research/2026-11-29-pdf-extraction-models.md).
 
 ## API
 
@@ -74,7 +79,7 @@ cd api
 uv sync
 uv run pytest                 # API-level tests with the fake model client and a real PDF
 uv run ruff check . && uv run ruff format --check .
-uv run fieldwise              # http://localhost:8000 (needs ANTHROPIC_API_KEY)
+uv run fieldwise              # http://localhost:8000 (needs a provider key, see above)
 
 # Web (Node 24+)
 cd web
@@ -108,7 +113,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | Layer | Choice |
 |---|---|
 | API | Python 3.12, FastAPI, uv |
-| Model | Claude (Sonnet 5.5 default) behind a provider-agnostic interface |
+| Model | Claude (Sonnet 5.5 default) or open-weight models via OpenRouter (Qwen3.8-27B default), behind a provider-agnostic interface |
 | PDF text layer | pdfplumber |
 | Storage | SQLite + local data directory |
 | Web | Next.js, TypeScript, Tailwind, shadcn/ui, TanStack Table |
@@ -151,6 +156,8 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0015 Web reaches the API through a Next.js rewrite](docs/adr/0015-web-proxies-api.md)
   - [0016 The model copies values as printed; code normalizes](docs/adr/0016-model-copies-raw-code-normalizes.md)
   - [0017 Source check rules](docs/adr/0017-source-check-rules.md)
+  - [0018 OpenRouter provider for open models](docs/adr/0018-openrouter-provider-for-open-models.md)
+- Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
 ## Roadmap
 

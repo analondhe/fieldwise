@@ -15,7 +15,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - Branch `main`.
 
 ### What exists (tickets 01–03)
-- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `claude.py`, `fake.py`); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py`.
+- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py`.
 - `api/tests/` — 140 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
 - `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs/new` (field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (status badges in `components/status-badge.tsx`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
 - `docker-compose.yml` — `api` (port 8000, `./data` mounted at `/data`) + `web` (port 3000). `.env.example` lists env vars.
@@ -31,14 +31,16 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - Ticket 04 (retry) should re-run `check_value` with the same `TextLayer` for retried fields; build the text layer once per document.
 - Owner chose "model copies raw, code parses" (ADR 0016): ambiguous dates/amounts are `invalid`. If that proves too strict, the ADR suggests a per-field format hint — ask the owner first.
 - dnd-kit was skipped (unmaintained since 2024); reorder is native drag + keyboard + menu.
-- **The real Claude path has not yet been run against the live API** (no key in this environment); its request shape was checked against a mocked transport. First thing to do with a key: one run through `docker compose up`.
+- **The real model paths have not been run live yet** (no keys in this environment); request shapes for both clients were checked against mocked transports. First thing to do with a key: one run through `docker compose up`.
+- OpenRouter client: pages rendered locally (pypdfium2, 150 dpi JPEG, max 30 pages), `response_format` strict schema, provider prefs `require_parameters` + `data_collection: deny`. 404 from OpenRouter usually means no provider meets those prefs.
+- Research note on model options: `docs/research/2026-11-29-pdf-extraction-models.md`.
 
 ## Where everything is
 
 | Doc | Purpose |
 |---|---|
 | `docs/spec/v1.md` | Full spec: problem, 64 user stories, implementation & testing decisions, out of scope. **Source of truth.** |
-| `docs/adr/0001`–`0017` | One decision record per design choice, with reasoning. Respect them. |
+| `docs/adr/0001`–`0018` | One decision record per design choice, with reasoning. Respect them. |
 | `docs/GLOSSARY.md` | Domain vocabulary. Use these terms in code, tests, docs. |
 | `.scratch/fieldwise-v1/issues/01`–`11` | Implementation tickets (vertical slices), each with "Blocked by" and acceptance criteria. This is the issue tracker (local files). |
 | `README.md` | Overview, stack, roadmap table. |
@@ -50,7 +52,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - **Scope:** any PDF, user-defined fields. No invoice-specific/cross-field validation in v1.
 - **Field types:** text, number, money, date, boolean, list of text, table (scalar sub-fields only).
 - **Extraction:** send PDF natively to Claude; pdfplumber extracts text locally only for the source check.
-- **Model:** Claude behind a small provider-agnostic interface. Default `claude-sonnet-5-5`, configurable by env var (compare `claude-haiku-5-5` in evals).
+- **Model:** behind a small provider-agnostic interface. Anthropic (default `claude-sonnet-5-5`) or, since ADR 0018, OpenRouter for open-weight models (default `qwen/qwen3.8-27b`; pages sent as images). Chosen by `FIELDWISE_MODEL_PROVIDER`. The owner has an OpenRouter key and plans to use Qwen.
 - **Statuses:** deterministic, precedence `missing` → `invalid` → `unverified` → `verified`. No model self-reported confidence. One retry for non-verified fields, asking only for those fields.
 - **Processing:** background task, **one document at a time** (owner's explicit choice), client polls for progress.
 - **Storage:** SQLite + git-ignored `data/` directory. Postgres is v2.

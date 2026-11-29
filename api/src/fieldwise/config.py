@@ -1,22 +1,43 @@
+from enum import StrEnum
 from pathlib import Path
 
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+
+class ModelProvider(StrEnum):
+    ANTHROPIC = "anthropic"
+    OPENROUTER = "openrouter"  # ADR 0018
+
+
+DEFAULT_MODELS = {
+    ModelProvider.ANTHROPIC: "claude-sonnet-5-5",
+    ModelProvider.OPENROUTER: "qwen/qwen3.8-27b",
+}
 
 
 class Settings(BaseSettings):
     """Runtime configuration, read from FIELDWISE_* environment variables.
 
-    The Anthropic API key is read by the Anthropic SDK itself (ANTHROPIC_API_KEY).
+    The Anthropic API key is read by the Anthropic SDK itself (ANTHROPIC_API_KEY);
+    the OpenRouter key from OPENROUTER_API_KEY.
     """
 
     model_config = SettingsConfigDict(env_prefix="FIELDWISE_")
 
     data_dir: Path = Path("data")
-    model: str = DEFAULT_MODEL
+    model_provider: ModelProvider = ModelProvider.ANTHROPIC
+    model: str | None = None  # default depends on the provider
+    openrouter_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("OPENROUTER_API_KEY")
+    )
+    max_image_pages: int = 30  # page limit when pages are sent as images (ADR 0018)
     max_files_per_run: int = 1  # raised to 20 in ticket 05
     max_file_bytes: int = 25 * 1024 * 1024
+
+    @property
+    def resolved_model(self) -> str:
+        return self.model or DEFAULT_MODELS[self.model_provider]
 
     @property
     def database_path(self) -> Path:
