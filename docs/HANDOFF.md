@@ -31,7 +31,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - Ticket 04 (retry) should re-run `check_value` with the same `TextLayer` for retried fields; build the text layer once per document.
 - Owner chose "model copies raw, code parses" (ADR 0016): ambiguous dates/amounts are `invalid`. If that proves too strict, the ADR suggests a per-field format hint — ask the owner first.
 - dnd-kit was skipped (unmaintained since 2024); reorder is native drag + keyboard + menu.
-- **The real model paths have not been run live yet** (no keys in this environment); request shapes for both clients were checked against mocked transports. First thing to do with a key: one run through `docker compose up`.
+- **OpenRouter + Qwen3.8-27B ran live on 2026-11-29** (sample invoice, 6 fields): all 6 values correct; 3 verified, 3 unverified because the PDF text layer puts labels and values on separate lines (quote "Invoice Date: 03/20/2023" isn't contiguous text) and the product quote joined separate table lines. No confident-wrong. 17 s, 2,550 in / 3,376 out tokens (~$0.007; mostly Qwen reasoning tokens). The owner's key is in the git-ignored `.env` (mode 600). The Claude path has still not run live (no Anthropic key).
 - OpenRouter client: pages rendered locally (pypdfium2, 150 dpi JPEG, max 30 pages), `response_format` strict schema, provider prefs `require_parameters` + `data_collection: deny`. 404 from OpenRouter usually means no provider meets those prefs.
 - Research note on model options: `docs/research/2026-11-29-pdf-extraction-models.md`.
 
@@ -88,6 +88,8 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Open items
 
+- Source check vs table layouts: correct values quoted as "label + value" across text-layer lines end up `unverified`. Option: accept a quote whose lines each appear on the page (value must still be in the quote); needs an ADR 0017 amendment. Ask the owner (raised 2026-11-29, undecided).
+- Qwen reasoning tokens dominate cost (~3.4k output tokens for a small JSON). Option: disable reasoning for extraction via OpenRouter's `reasoning` parameter, then measure accuracy in the eval. Ask the owner.
 - Dates with non-English month names (`7. Mai 2014`, `20 mars 2023`) are `invalid` because only English names are parsed. Adding German/French/Spanish month names fits ADR 0016 (no ambiguity) — ask the owner whether to add it.
 - Locate the Data Onboarding Agent repo to reuse UI/test patterns (check the owner's GitHub repos).
 - Confirm with the owner before anything outward-facing: making the repo public, deploying the demo, or adding it to the portfolio site (`~/anaghaalondhe.github.io`).
