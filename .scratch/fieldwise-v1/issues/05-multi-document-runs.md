@@ -4,12 +4,18 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (2026-11-29)
 
-- [ ] Upload accepts 1–20 PDFs; more than 20 or non-PDF files are rejected with structured errors
-- [ ] Documents are processed sequentially; document states are `pending`, `processing`, `done`, `failed`
-- [ ] Run progress (done/total) and per-document errors are returned by the API and shown in the UI
-- [ ] A failed document does not stop the run; the run still reaches `ready_for_review`
-- [ ] Run list page and API endpoint
-- [ ] Deleting a run removes its database rows, uploaded PDFs, and exports
-- [ ] API tests cover limits, rejection, failure isolation, sequential order, and deletion
+- [x] Upload accepts 1–20 PDFs; more than 20 or non-PDF files are rejected with structured errors
+- [x] Documents are processed sequentially; document states are `pending`, `processing`, `done`, `failed`
+- [x] Run progress (done/total) and per-document errors are returned by the API and shown in the UI
+- [x] A failed document does not stop the run; the run still reaches `ready_for_review`
+- [x] Run list page and API endpoint
+- [x] Deleting a run removes its database rows, uploaded PDFs, and exports
+- [x] API tests cover limits, rejection, failure isolation, sequential order, and deletion
+
+**Notes (2026-11-29):**
+- Upload validation checks every file first and rejects the whole upload if any file is bad, listing each problem (`details`: index, filename, code, message). Nothing is stored for a rejected upload (owner agreed).
+- `GET /v1/runs` (newest first, with progress, field count, first filename) and `DELETE /v1/runs/{id}` (204; removes rows, `data/uploads/<run>`, `data/exports/<run>`). A run that is `processing` can't be deleted (409 `run_in_progress`); a queued run can, and is never processed.
+- Web: `/runs` list (home page), multi-file dropzone (≤20, duplicates ignored, non-PDFs skipped with a message), delete with confirmation on the list and run pages.
+- Tests: `api/tests/test_multi_document.py` (163 tests in total).

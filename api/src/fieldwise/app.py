@@ -42,7 +42,7 @@ def create_app(
         model_client = build_model_client(settings)
 
     db = Database(settings.database_path)
-    storage = Storage(settings.uploads_dir)
+    storage = Storage(settings.uploads_dir, settings.exports_dir)
     worker = Worker(db, ExtractionPipeline(db, storage, model_client))
 
     @asynccontextmanager

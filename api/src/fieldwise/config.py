@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     # OpenRouter `reasoning.effort`: "none" turns thinking off (cheaper, faster); empty
     # leaves the model's default. Models whose reasoning is mandatory need it empty.
     openrouter_reasoning_effort: str = "none"
-    max_files_per_run: int = 1  # raised to 20 in ticket 05
+    max_files_per_run: int = 20
     max_file_bytes: int = 25 * 1024 * 1024
 
     @property
@@ -49,3 +49,7 @@ class Settings(BaseSettings):
     @property
     def uploads_dir(self) -> Path:
         return self.data_dir / "uploads"
+
+    @property
+    def exports_dir(self) -> Path:
+        return self.data_dir / "exports"

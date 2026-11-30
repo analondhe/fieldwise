@@ -1,7 +1,7 @@
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, Response, UploadFile
 
 from fieldwise.checks import Status
 from fieldwise.config import Settings
@@ -79,6 +79,42 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def _file_problem(name: str, content: bytes, max_bytes: int) -> int | tuple[str, str]:
+    """The page count of a usable PDF, or (error code, message)."""
+    if len(content) > max_bytes:
+        return "file_too_large", f"{name} is larger than {max_bytes // (1024 * 1024)} MB."
+    if not content.startswith(b"%PDF-"):
+        return "non_pdf_file", f"{name} is not a PDF."
+    try:
+        return page_count(content)
+    except UnreadablePdf as exc:
+        return "unreadable_pdf", f"{name} could not be read ({exc})."
+
+
+@router.get("/v1/runs")
+def list_runs(request: Request, limit: int = 100) -> dict[str, Any]:
+    """Past runs, newest first, with progress."""
+    _, db, _, _ = _deps(request)
+    return {"runs": db.list_runs(min(max(limit, 1), 500))}
+
+
+@router.delete("/v1/runs/{run_id}", status_code=204)
+def delete_run(request: Request, run_id: str) -> Response:
+    """Delete a run: its database rows, uploaded PDFs, and exports."""
+    _, db, storage, _ = _deps(request)
+    outcome = db.delete_run(run_id)
+    if outcome == "not_found":
+        raise ApiError(404, "run_not_found", f"No run with ID {run_id!r}.")
+    if outcome == "in_progress":
+        raise ApiError(
+            409,
+            "run_in_progress",
+            "The run is being processed; delete it once it is ready_for_review.",
+        )
+    storage.delete_run(run_id)
+    return Response(status_code=204)
+
+
 @router.post("/v1/runs", status_code=202)
 async def create_run(
     request: Request,
@@ -99,23 +135,28 @@ async def create_run(
             f"At most {settings.max_files_per_run} PDF(s) per run; got {len(files)}.",
         )
 
+    # Check every file before creating anything, and report all problems at once: the
+    # whole upload is rejected so a run never starts with some files silently missing.
     uploads: list[tuple[str, bytes, int]] = []
-    for upload in files:
+    problems: list[dict[str, Any]] = []
+    for index, upload in enumerate(files):
         content = await upload.read()
         name = upload.filename or "document.pdf"
-        if len(content) > settings.max_file_bytes:
-            raise ApiError(
-                422,
-                "file_too_large",
-                f"{name} is larger than {settings.max_file_bytes // (1024 * 1024)} MB.",
-            )
-        if not content.startswith(b"%PDF-"):
-            raise ApiError(422, "non_pdf_file", f"{name} is not a PDF.")
-        try:
-            pages = page_count(content)
-        except UnreadablePdf as exc:
-            raise ApiError(422, "unreadable_pdf", f"{name} could not be read: {exc}.") from None
-        uploads.append((name, content, pages))
+        problem = _file_problem(name, content, settings.max_file_bytes)
+        if isinstance(problem, int):
+            uploads.append((name, content, problem))
+        else:
+            code, message = problem
+            problems.append({"index": index, "filename": name, "code": code, "message": message})
+    if problems:
+        summary = "; ".join(p["message"] for p in problems)
+        count = f"{len(problems)} file{'s' if len(problems) > 1 else ''}"
+        raise ApiError(
+            422,
+            problems[0]["code"],
+            f"{count} can't be used, so nothing was uploaded: {summary}",
+            problems,
+        )
 
     run_id = new_id("run")
     documents = []

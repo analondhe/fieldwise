@@ -63,10 +63,26 @@ export interface RunResults {
   })[];
 }
 
+export interface RunSummary {
+  id: string;
+  state: RunState;
+  created_at: string;
+  updated_at: string;
+  progress: { total: number; completed: number; failed: number };
+  field_count: number;
+  first_filename: string | null;
+}
+
 export interface ApiErrorBody {
   code: string;
   message: string;
-  details?: { index?: number; loc?: (string | number)[]; message: string }[];
+  details?: {
+    index?: number;
+    loc?: (string | number)[];
+    filename?: string;
+    code?: string;
+    message: string;
+  }[];
 }
 
 export class ApiError extends Error {
@@ -111,6 +127,14 @@ export function createRun(files: File[], fields: FieldDefinition[]): Promise<Run
   return request<Run>("/v1/runs", { method: "POST", body: form });
 }
 
+export async function listRuns(): Promise<RunSummary[]> {
+  return (await request<{ runs: RunSummary[] }>("/v1/runs")).runs;
+}
+
+export function deleteRun(runId: string): Promise<null> {
+  return request<null>(`/v1/runs/${encodeURIComponent(runId)}`, { method: "DELETE" });
+}
+
 export function getRun(runId: string): Promise<Run> {
   return request<Run>(`/v1/runs/${encodeURIComponent(runId)}`);
 }
@@ -122,3 +146,7 @@ export function getResults(runId: string): Promise<RunResults> {
 export function resultsUrl(runId: string): string {
   return `${BASE}/v1/runs/${encodeURIComponent(runId)}/results`;
 }
+
+/** Upload limits, mirrored from the API (it remains the authority). */
+export const MAX_FILES_PER_RUN = 20;
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;

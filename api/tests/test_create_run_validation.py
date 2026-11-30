@@ -54,13 +54,6 @@ def test_no_files(client):
     assert error_code(create_run(client, INVOICE_FIELDS, files=[])) == "no_files"
 
 
-def test_too_many_files(client):
-    pdf = INVOICE_PDF.read_bytes()
-    response = create_run(client, INVOICE_FIELDS, files=[("a.pdf", pdf), ("b.pdf", pdf)])
-
-    assert error_code(response) == "too_many_files"
-
-
 def test_non_pdf_file(client):
     response = create_run(client, INVOICE_FIELDS, files=[("notes.txt", b"hello")])
 

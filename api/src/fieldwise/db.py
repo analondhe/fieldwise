@@ -213,6 +213,57 @@ class Database:
                 "UPDATE runs SET state = ?, updated_at = ? WHERE id = ?", (state, now(), run_id)
             )
 
+    def list_runs(self, limit: int) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT r.id, r.state, r.created_at, r.updated_at,
+                       COUNT(d.id) AS total,
+                       SUM(d.state IN ('done', 'failed')) AS completed,
+                       SUM(d.state = 'failed') AS failed,
+                       (SELECT COUNT(*) FROM field_definitions f WHERE f.run_id = r.id)
+                           AS field_count,
+                       (SELECT d2.filename FROM documents d2 WHERE d2.run_id = r.id
+                        ORDER BY d2.position LIMIT 1) AS first_filename
+                FROM runs r LEFT JOIN documents d ON d.run_id = r.id
+                GROUP BY r.id
+                ORDER BY r.created_at DESC, r.rowid DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "state": r["state"],
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+                "progress": {
+                    "total": r["total"],
+                    "completed": r["completed"] or 0,
+                    "failed": r["failed"] or 0,
+                },
+                "field_count": r["field_count"],
+                "first_filename": r["first_filename"],
+            }
+            for r in rows
+        ]
+
+    def delete_run(self, run_id: str) -> str:
+        """Delete a run's rows (cascading). Returns "deleted", "not_found", or "in_progress".
+
+        A run that is being processed can't be deleted; the check and the delete are one
+        statement, so the worker can't start it in between.
+        """
+        with self.connect() as conn:
+            deleted = conn.execute(
+                "DELETE FROM runs WHERE id = ? AND state != 'processing'", (run_id,)
+            ).rowcount
+            if deleted:
+                return "deleted"
+            exists = conn.execute("SELECT 1 FROM runs WHERE id = ?", (run_id,)).fetchone()
+            return "in_progress" if exists else "not_found"
+
     def run_ids_in_states(self, states: tuple[str, ...]) -> list[str]:
         marks = ",".join("?" * len(states))
         with self.connect() as conn:

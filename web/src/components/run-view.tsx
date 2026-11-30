@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   AlertTriangleIcon,
   CheckCircle2Icon,
@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { DeleteRunButton } from "@/components/delete-run-button";
 import { StatusBadge, STATUS_ORDER, statusLabel } from "@/components/status-badge";
 import {
   ApiError,
@@ -58,6 +59,7 @@ const RUN_STATE_LABEL: Record<RunState, string> = {
 
 export function RunView() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [run, setRun] = useState<Run | null>(null);
   const [results, setResults] = useState<RunResults | null>(null);
   const [error, setError] = useState<{ status: number; message: string } | null>(null);
@@ -113,7 +115,12 @@ export function RunView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Run</p>
+          <Link
+            href="/runs"
+            className="text-xs font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+          >
+            ← All runs
+          </Link>
           <h1 className="flex items-center gap-2 font-mono text-lg font-semibold tracking-tight">
             {id}
             <Button
@@ -136,6 +143,14 @@ export function RunView() {
         </div>
         <div className="flex items-center gap-2">
           {run ? <RunStateBadge state={run.state} /> : <Skeleton className="h-5 w-24" />}
+          {run && (
+            <DeleteRunButton
+              runId={id}
+              state={run.state}
+              documentCount={run.progress.total}
+              onDeleted={() => router.push("/runs")}
+            />
+          )}
           {results && (
             <a
               href={resultsUrl(id)}

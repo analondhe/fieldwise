@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–04 done**: upload one PDF, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Multi-document runs, review, and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–05 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Past runs are listed and can be deleted. Review and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -38,7 +38,9 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 
 | Method & path | What it does |
 |---|---|
-| `POST /v1/runs` | Multipart: `files` (PDF; 1 per run until ticket 05) and `fields` (JSON array of field definitions, below). Returns `202` with the run, state `pending`. |
+| `POST /v1/runs` | Multipart: `files` (1–20 PDFs, 25 MB each) and `fields` (JSON array of field definitions, below). Returns `202` with the run, state `pending`. If any file is unusable, nothing is uploaded and `details` lists every problem. |
+| `GET /v1/runs` | Past runs, newest first, with progress. |
+| `DELETE /v1/runs/{id}` | Deletes the run, its results, uploaded PDFs, and exports (`204`). `409 run_in_progress` while it is being processed. |
 | `GET /v1/runs/{id}` | State (`pending` → `processing` → `ready_for_review`), progress, per-document state and error. Poll this. |
 | `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `retried`, `original_value` (as printed), `page` (where the source text was found), `original_page` (as reported), `source_text`. `409 run_not_ready` until processed. |
 | `GET /health` | Liveness. |
@@ -64,7 +66,7 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 
 ```bash
 curl -s -X POST localhost:8000/v1/runs \
-  -F "files=@invoice.pdf;type=application/pdf" \
+  -F "files=@march.pdf;type=application/pdf" -F "files=@april.pdf;type=application/pdf" \
   -F 'fields=[{"name":"invoice_number","type":"text","required":true,"description":"The invoice number"},
               {"name":"total","type":"money","required":true,"description":"Grand total including tax"}]'
 # → {"id": "run_…", "state": "pending", ...}
@@ -127,7 +129,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | Path | Contents |
 |---|---|
 | `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite), `tests/` |
-| `web/` | Next.js app: new-run screen (upload + field builder) and run/results screen |
+| `web/` | Next.js app: runs list, new-run screen (multi-PDF upload + field builder), run/results screen |
 | `docker-compose.yml` | Local stack: API + web |
 | `evals/` | Golden set and eval harness (ticket 10; placeholder) |
 | `docs/spec/` | Product spec |
@@ -171,7 +173,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 02 | Field definition builder and scalar types | 01 | done |
 | 03 | Source check and lineage | 02 | done |
 | 04 | Single automatic retry | 03 | done |
-| 05 | Multi-document runs | 01 | — |
+| 05 | Multi-document runs | 01 | done |
 | 06 | Review grid and confirmation | 03, 05 | — |
 | 07 | Exports and output filter | 06 | — |
 | 08 | Table field type | 07 | — |

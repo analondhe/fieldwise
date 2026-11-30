@@ -1,6 +1,6 @@
 # Handoff — Fieldwise
 
-Last updated: 2026-11-29 (after ticket 04). Read this first in a new session, then follow the links.
+Last updated: 2026-11-29 (after ticket 05). Read this first in a new session, then follow the links.
 
 ## What Fieldwise is
 
@@ -10,14 +10,14 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Tickets 01–04 done (2026-11-28/29).** Upload one PDF + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses on the results page. Multi-doc, review, exports not built yet.
+- **Design: complete. Tickets 01–05 done (2026-11-28/29).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses on the results page; runs list and delete. Review grid and exports not built yet.
 - Repo: remote `github.com/analondhe/fieldwise` (**PRIVATE — do not make public, publish, or link it anywhere until the owner says so**). Two local clones exist: `~/orca/fieldwise` (where ticket 01 was built) and `~/code/fieldwise` (pull before working there).
 - Branch `main`.
 
-### What exists (tickets 01–04)
-- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py` (first call → checks → one retry with hints → keep better status → persist).
-- `api/tests/` — 149 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence; `test_retry.py`: retry paths and hints). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
-- `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs/new` (field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (status badges in `components/status-badge.tsx`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
+### What exists (tickets 01–05)
+- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST/GET /v1/runs`, `GET/DELETE /v1/runs/{id}`, `GET /v1/runs/{id}/results`, `/health`); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py` (first call → checks → one retry with hints → keep better status → persist).
+- `api/tests/` — 163 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence; `test_retry.py`: retry paths and hints; `test_multi_document.py`: limits, order, failure isolation, run list, deletion). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
+- `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs` (list + delete; home redirects here), `/runs/new` (multi-PDF dropzone in `components/pdf-dropzone.tsx`, field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (status badges in `components/status-badge.tsx`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
 - `docker-compose.yml` — `api` (port 8000, `./data` mounted at `/data`) + `web` (port 3000). `.env.example` lists env vars.
 
 ### Gotchas learned so far
@@ -25,7 +25,8 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - Anthropic Python SDK is 2.x and uses `httpx2` (custom `http_client` must be an `httpx2.Client`).
 - Next.js 16 with `cacheComponents`: client hooks like `useParams` must sit under `<Suspense>`. Read `web/node_modules/next/dist/docs/` before using Next APIs (see `web/AGENTS.md`).
 - Next rewrites are fixed at build time with `output: "standalone"` → `API_URL` is a Docker build arg.
-- `max_files_per_run` is 1 (`config.py`); ticket 05 raises it to 20.
+- Limits: 20 PDFs per run, 25 MB each (`config.py`; mirrored in `web/src/lib/api.ts`). Exports will live in `data/exports/<run_id>/` (deletion already removes it).
+- Next.js `cacheComponents` keeps the previous route mounted but hidden; in Playwright, scope locators to the visible page.
 - Schema changes go in `db.py` `MIGRATIONS` (applied in order, tracked by `PRAGMA user_version`); never edit the baseline `SCHEMA`.
 - `verified` requires the source text in the PDF **and** the value inside the source text (owner's choice, ADR 0017). Results' `page` is where the text was found; `original_page` is the model's.
 - Retry (ADR 0019): hints are code-generated; the fake takes several responses per document (`fake.script(name, first, retry)`). Prompt rule that matters for image-reading models: quote from a single line (labels above values are not adjacent in the text layer).
@@ -76,7 +77,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 05 (multi-document runs).** Ticket 09 (MLflow tracing) is also unblocked; 06 needs 05.
+**Next step: ticket 06 (review grid & confirm).** Ticket 09 (MLflow tracing) is also unblocked.
 
 ## Working preferences of the owner
 
