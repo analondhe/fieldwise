@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–08 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Tracing and evals are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–09 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. The eval harness is next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -15,8 +15,9 @@ docker compose up --build
 
 - Web app: http://localhost:3000
 - API: http://localhost:8000 (OpenAPI docs at http://localhost:8000/docs)
+- MLflow traces: http://localhost:5001 (see [Reading traces](#reading-traces))
 
-Uploaded PDFs and the SQLite database live in `./data/` (git-ignored). Stop with `docker compose down`.
+Uploaded PDFs, the SQLite database, and MLflow's traces live in `./data/` (git-ignored). Stop with `docker compose down`.
 
 ### Environment variables
 
@@ -29,6 +30,8 @@ Uploaded PDFs and the SQLite database live in `./data/` (git-ignored). Stop with
 | `FIELDWISE_MAX_IMAGE_PAGES` | no | `30` | Page limit when pages are sent as images |
 | `FIELDWISE_OPENROUTER_REASONING_EFFORT` | no | `none` | OpenRouter thinking: `none` = off (cheaper, faster); empty = the model's default; or e.g. `low` |
 | `FIELDWISE_DATA_DIR` | no | `data` (`/data` in Docker) | SQLite database and uploaded PDFs |
+| `FIELDWISE_MLFLOW_TRACKING_URI` | no | unset (`http://mlflow:5000` in Docker) | MLflow server for traces; tracing is off when unset |
+| `FIELDWISE_MLFLOW_EXPERIMENT` | no | `fieldwise` | MLflow experiment that holds the traces |
 
 With OpenRouter, requests only go to providers that enforce the JSON schema and don't store or train on your documents. Model options are compared in the [model research note](docs/research/2026-11-29-pdf-extraction-models.md).
 
@@ -83,6 +86,19 @@ curl -s -X POST localhost:8000/v1/runs/run_…/confirm
 curl -s -OJ "localhost:8000/v1/runs/run_…/export?format=parquet"   # → fieldwise_run_…_parquet.zip
 ```
 
+### Reading traces
+
+With Docker Compose, every document extraction is traced in MLflow ([ADR 0023](docs/adr/0023-tracing-and-cost.md)). Open http://localhost:5001, choose the **fieldwise** experiment, then the **Traces** tab. There is one trace per document; search or filter by the `run_id`, `document_id`, or `filename` tags (copy the run ID from the run page). A trace shows:
+
+- `extract_document`: the whole document, with its final statuses, total tokens, and cost.
+- `model_call`: the prompt sent and the model's raw JSON answer, with tokens and cost.
+- `checks`: one `check <field>` span per field, with what the model returned (value, page, source text) and the status and reason code gave it.
+- `retry` (only if a field wasn't verified): `model_call (retry)` with the reasons sent back to the model, its checks, and which fields the retry replaced.
+
+The PDF and page images are not stored in traces. If MLflow is down, extraction carries on without traces.
+
+**Cost** per document (retry included) and per run is returned in `usage` by `GET /v1/runs/{id}` and `/results`, and shown on the run page and the runs list. OpenRouter costs are what OpenRouter reports; Claude costs come from a price table in `api/src/fieldwise/pricing.py`. A model with no known price shows `null` / "—", never a guessed $0.
+
 ## Development
 
 ```bash
@@ -91,7 +107,7 @@ cd api
 uv sync
 uv run pytest                 # API-level tests with the fake model client and a real PDF
 uv run ruff check . && uv run ruff format --check .
-uv run fieldwise              # http://localhost:8000 (needs a provider key, see above)
+uv run fieldwise              # http://localhost:8000 (needs a provider key, see above; untraced)
 
 # Web (Node 24+)
 cd web
@@ -129,7 +145,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | PDF text layer | pdfplumber |
 | Storage | SQLite + local data directory |
 | Web | Next.js, TypeScript, Tailwind, shadcn/ui, TanStack Table |
-| Tracing | MLflow |
+| Tracing | MLflow (traces per document, tokens and cost) |
 | Exports | JSON, CSV, Parquet (pyarrow) |
 | Run locally | Docker Compose |
 
@@ -173,6 +189,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0020 Review: edits, selection, confirm](docs/adr/0020-review-edits-selection-confirm.md)
   - [0021 Export details](docs/adr/0021-export-details.md)
   - [0022 Table fields](docs/adr/0022-table-fields.md)
+  - [0023 Tracing contents and cost tracking](docs/adr/0023-tracing-and-cost.md)
 - Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
 ## Roadmap
@@ -189,7 +206,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 06 | Review grid and confirmation | 03, 05 | done |
 | 07 | Exports and output filter | 06 | done |
 | 08 | Table field type | 07 | done |
-| 09 | MLflow tracing and cost | 01 | — |
+| 09 | MLflow tracing and cost | 01 | done |
 | 10 | Eval harness | 04, 08, 09 | — |
 | 11 | Demo mode and deployment | 07, 10 | — |
 

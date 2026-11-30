@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { listRuns, type RunState, type RunSummary } from "@/lib/api";
+import { formatCost } from "@/lib/usage";
 
 const ACTIVE: RunState[] = ["pending", "processing"];
 
@@ -112,6 +113,7 @@ export function RunsList() {
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Progress</TableHead>
               <TableHead className="text-right">Fields</TableHead>
+              <TableHead className="text-right">Cost</TableHead>
               <TableHead>Created</TableHead>
               <TableHead className="w-12 pr-4" />
             </TableRow>
@@ -146,6 +148,12 @@ export function RunsList() {
                     {failed > 0 && <div className="text-xs text-destructive">{failed} failed</div>}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{run.field_count}</TableCell>
+                  <TableCell
+                    className="text-right tabular-nums text-muted-foreground"
+                    title={run.cost_usd === null ? "No price known for this model" : undefined}
+                  >
+                    {completed > failed ? formatCost(run.cost_usd) : "—"}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {formatWhen(run.created_at)}
                   </TableCell>

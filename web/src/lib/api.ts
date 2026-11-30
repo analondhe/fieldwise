@@ -41,12 +41,29 @@ export interface SubFieldDefinition {
   allowed_values?: string[] | null;
 }
 
+/** Tokens and cost over a run's finished documents (ADR 0023). */
+export interface RunUsage {
+  input_tokens: number;
+  output_tokens: number;
+  /** USD; null when any document's price is unknown (never a guessed 0). */
+  cost_usd: number | null;
+}
+
+/** What one document's model calls used, including the retry; null until it is done. */
+export interface DocumentUsage {
+  model: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cost_usd: number | null;
+}
+
 export interface RunDocument {
   id: string;
   filename: string;
   page_count: number;
   state: DocumentState;
   error: string | null;
+  usage: DocumentUsage;
 }
 
 export interface Run {
@@ -56,6 +73,7 @@ export interface Run {
   updated_at: string;
   confirmed_at: string | null;
   progress: { total: number; completed: number; failed: number };
+  usage: RunUsage;
   fields: FieldDefinition[];
   documents: RunDocument[];
 }
@@ -106,6 +124,7 @@ export interface RunResults {
   state: RunState;
   fields: string[];
   field_selection: Record<string, boolean>;
+  usage: RunUsage;
   documents: (Omit<RunDocument, "page_count"> & {
     values: Record<string, ExtractedValue> | null;
   })[];
@@ -119,6 +138,8 @@ export interface RunSummary {
   progress: { total: number; completed: number; failed: number };
   field_count: number;
   first_filename: string | null;
+  /** Total USD over finished documents; null when any price is unknown. */
+  cost_usd: number | null;
 }
 
 export interface ApiErrorBody {

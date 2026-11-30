@@ -31,6 +31,28 @@ def _snapshot(db: Database, run_id: str) -> RunSnapshot:
     return snapshot
 
 
+def _document_usage(d: Any) -> dict[str, Any]:
+    """What one document's model calls used and cost (ADR 0023); null until it is done."""
+    return {
+        "model": d["model"],
+        "input_tokens": d["input_tokens"],
+        "output_tokens": d["output_tokens"],
+        "cost_usd": d["cost_usd"],
+    }
+
+
+def _run_usage(documents: list[Any]) -> dict[str, Any]:
+    """Totals over finished documents. Cost is null if any of them has an unknown cost;
+    failed documents count nothing (what a failed call cost is not reported)."""
+    done = [d for d in documents if d["state"] == "done"]
+    costs = [d["cost_usd"] for d in done]
+    return {
+        "input_tokens": sum(d["input_tokens"] or 0 for d in done),
+        "output_tokens": sum(d["output_tokens"] or 0 for d in done),
+        "cost_usd": None if None in costs else sum(costs),
+    }
+
+
 def _run_view(snapshot: RunSnapshot) -> dict[str, Any]:
     run, documents = snapshot.run, snapshot.documents
     return {
@@ -44,6 +66,7 @@ def _run_view(snapshot: RunSnapshot) -> dict[str, Any]:
             "completed": sum(1 for d in documents if d["state"] in ("done", "failed")),
             "failed": sum(1 for d in documents if d["state"] == "failed"),
         },
+        "usage": _run_usage(documents),
         "fields": [
             {**f.model_dump(mode="json"), "included": snapshot.included[f.name]}
             for f in snapshot.fields
@@ -55,6 +78,7 @@ def _run_view(snapshot: RunSnapshot) -> dict[str, Any]:
                 "page_count": d["page_count"],
                 "state": d["state"],
                 "error": d["error"],
+                "usage": _document_usage(d),
             }
             for d in documents
         ],
@@ -203,12 +227,14 @@ def _results_view(snapshot: RunSnapshot) -> dict[str, Any]:
         "state": state,
         "fields": [f.name for f in snapshot.fields],
         "field_selection": dict(snapshot.included),
+        "usage": _run_usage(snapshot.documents),
         "documents": [
             {
                 "id": d["id"],
                 "filename": d["filename"],
                 "state": d["state"],
                 "error": d["error"],
+                "usage": _document_usage(d),
                 "values": _values_view(snapshot, d["id"]) if d["state"] == "done" else None,
             }
             for d in snapshot.documents

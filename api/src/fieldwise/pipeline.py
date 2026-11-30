@@ -1,7 +1,9 @@
 """Per-document extraction: call the model client, keep only defined fields, check, retry
-once with reasons (ADR 0019), persist."""
+once with reasons (ADR 0019), persist. Each document is traced in MLflow when enabled
+(ADR 0012, 0023)."""
 
 import logging
+from typing import Any
 
 from fieldwise.checks import CheckResult, Status, TextLayer, check_value
 from fieldwise.db import Database
@@ -12,10 +14,18 @@ from fieldwise.fields import (
     RuntimeSchema,
     build_runtime_schema,
 )
-from fieldwise.model_client import DocumentInput, ModelClient, ModelClientError
+from fieldwise.model_client import (
+    DocumentInput,
+    ModelClient,
+    ModelClientError,
+    RawExtraction,
+    Usage,
+)
+from fieldwise.model_client.prompt import request_text
 from fieldwise.pdf import text_layer
 from fieldwise.storage import Storage
 from fieldwise.tables import RANK, check_table, verified_cells
+from fieldwise.tracing import Tracer, record_model_call
 
 log = logging.getLogger(__name__)
 
@@ -37,54 +47,129 @@ _TABLE_RETRY_INSTRUCTION = (
 
 
 class ExtractionPipeline:
-    def __init__(self, db: Database, storage: Storage, model_client: ModelClient):
+    def __init__(
+        self,
+        db: Database,
+        storage: Storage,
+        model_client: ModelClient,
+        tracer: Tracer | None = None,
+    ):
         self.db = db
         self.storage = storage
         self.model_client = model_client
+        self.tracer = tracer or Tracer()
 
     def process_document(
-        self, document_id: str, filename: str, stored_path: str, schema: RuntimeSchema
+        self,
+        run_id: str,
+        document_id: str,
+        filename: str,
+        stored_path: str,
+        schema: RuntimeSchema,
     ) -> None:
         pdf_bytes = self.storage.read_pdf(stored_path)
         document = DocumentInput(filename=filename, pdf_bytes=pdf_bytes)
-        layer = TextLayer(text_layer(pdf_bytes))  # local text, used only for the source check
+        trace_inputs = {
+            "run_id": run_id,
+            "document_id": document_id,
+            "filename": filename,
+            "pdf_bytes": len(pdf_bytes),  # the PDF itself is never traced (ADR 0023)
+            "fields": schema.names,
+        }
+        tags = {"run_id": run_id, "document_id": document_id, "filename": filename}
+        with self.tracer.document(trace_inputs, tags) as root:
+            with self.tracer.span("text_layer", "PARSER") as span:
+                layer = TextLayer(text_layer(pdf_bytes))  # local text, only for the source check
+                span.set_outputs({"pages": layer.page_count})
 
-        raw = self.model_client.extract(document, schema)
-        checked = _check_all(schema, raw.output, layer)
-        input_tokens, output_tokens = raw.usage.input_tokens, raw.usage.output_tokens
+            raw = self._call(document, schema, None, "model_call")
+            calls = [raw.usage]
+            checked = self._check_all("checks", schema, raw.output, layer)
 
-        retried: set[str] = set()
-        failing = [f for f in schema.fields if checked[f.name][1].status is not Status.VERIFIED]
-        if failing:
-            retry_schema = build_runtime_schema(failing)
-            hints = {f.name: _retry_hint(f, *checked[f.name]) for f in failing}
-            try:
-                retry = self.model_client.extract(document, retry_schema, hints)
-            except ModelClientError as exc:
-                log.warning("Retry failed for document %s: %s", document_id, exc)
-            else:
-                input_tokens += retry.usage.input_tokens
-                output_tokens += retry.usage.output_tokens
-                retried = {f.name for f in failing}
-                for name, candidate in _check_all(retry_schema, retry.output, layer).items():
-                    if _score(retry_schema, name, candidate[1]) > _score(
-                        retry_schema, name, checked[name][1]
-                    ):
-                        checked[name] = candidate
+            retried: set[str] = set()
+            failing = [f for f in schema.fields if checked[f.name][1].status is not Status.VERIFIED]
+            if failing:
+                with self.tracer.span(
+                    "retry", "CHAIN", {"fields": [f.name for f in failing]}
+                ) as span:
+                    retry_schema = build_runtime_schema(failing)
+                    hints = {f.name: _retry_hint(f, *checked[f.name]) for f in failing}
+                    try:
+                        retry = self._call(document, retry_schema, hints, "model_call (retry)")
+                    except ModelClientError as exc:
+                        log.warning("Retry failed for document %s: %s", document_id, exc)
+                        span.set_outputs({"error": str(exc), "kept": "first attempt"})
+                    else:
+                        calls.append(retry.usage)
+                        retried = {f.name for f in failing}
+                        replaced = []
+                        candidates = self._check_all(
+                            "checks (retry)", retry_schema, retry.output, layer
+                        )
+                        for name, candidate in candidates.items():
+                            if _score(retry_schema, name, candidate[1]) > _score(
+                                retry_schema, name, checked[name][1]
+                            ):
+                                checked[name] = candidate
+                                replaced.append(name)
+                        span.set_outputs({"replaced_by_retry": replaced})
 
-        self.db.save_extraction(
-            document_id,
-            checked,
-            retried=retried,
-            model=raw.model,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-        )
+            usage = _total(calls)
+            statuses = {name: check.status.value for name, (_, check) in checked.items()}
+            root.set_outputs({"statuses": statuses, "retried": sorted(retried), **usage})
+            self.db.save_extraction(document_id, checked, retried=retried, model=raw.model, **usage)
+
+    def _call(
+        self,
+        document: DocumentInput,
+        schema: RuntimeSchema,
+        hints: dict[str, str] | None,
+        span_name: str,
+    ) -> RawExtraction:
+        inputs = {"prompt": request_text(schema, hints), "fields": schema.names}
+        with self.tracer.span(span_name, "LLM", inputs) as span:
+            raw = self.model_client.extract(document, schema, hints)
+            record_model_call(span, raw)
+            return raw
+
+    def _check_all(
+        self, span_name: str, schema: RuntimeSchema, raw_output: object, layer: TextLayer
+    ) -> Checked:
+        with self.tracer.span(span_name, "CHAIN") as span:
+            outputs = schema.parse(raw_output)  # output filter: undefined keys are dropped here
+            checked: Checked = {}
+            for f in schema.fields:
+                output = outputs[f.name]
+                with self.tracer.span(f"check {f.name}", "GUARDRAIL", _output_view(output)) as c:
+                    result = _check(f, output, layer)
+                    c.set_outputs(
+                        {
+                            "status": result.status.value,
+                            "detail": result.detail,
+                            "value": result.value,
+                            "page": result.page,
+                        }
+                    )
+                checked[f.name] = (output, result)
+            span.set_outputs({name: check.status.value for name, (_, check) in checked.items()})
+            return checked
 
 
-def _check_all(schema: RuntimeSchema, raw_output: object, layer: TextLayer) -> Checked:
-    outputs = schema.parse(raw_output)  # output filter: undefined keys are dropped here
-    return {f.name: (outputs[f.name], _check(f, outputs[f.name], layer)) for f in schema.fields}
+def _output_view(output: FieldOutput) -> dict[str, Any]:
+    value = output.value
+    if hasattr(value, "model_dump"):
+        value = value.model_dump(mode="json")
+    return {"value": value, "page": output.page, "source_text": output.source_text}
+
+
+def _total(calls: list[Usage]) -> dict[str, Any]:
+    """Tokens and cost over all model calls; cost is None if any call's price is unknown."""
+    costs = [u.cost_usd for u in calls]
+    return {
+        "input_tokens": sum(u.input_tokens for u in calls),
+        "output_tokens": sum(u.output_tokens for u in calls),
+        "cost_usd": None if None in costs else sum(costs),
+    }
 
 
 def _check(field: FieldDefinition, output: FieldOutput, layer: TextLayer) -> CheckResult:

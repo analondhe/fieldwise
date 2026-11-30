@@ -66,7 +66,7 @@ class Worker:
             self.db.set_document_state(doc["id"], "processing")
             try:
                 self.pipeline.process_document(
-                    doc["id"], doc["filename"], doc["stored_path"], schema
+                    run_id, doc["id"], doc["filename"], doc["stored_path"], schema
                 )
             except ModelClientError as exc:
                 self.db.set_document_state(doc["id"], "failed", str(exc))

@@ -17,6 +17,8 @@ class DocumentInput:
 class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
+    # What the call cost in USD; None when the price is unknown, never a guessed 0 (ADR 0023).
+    cost_usd: float | None = None
 
 
 @dataclass(frozen=True)

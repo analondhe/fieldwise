@@ -1,4 +1,5 @@
 import json
+import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,6 +10,8 @@ from fastapi.testclient import TestClient
 from fieldwise.app import create_app
 from fieldwise.config import Settings
 from fieldwise.model_client.fake import FakeModelClient
+
+os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")  # MLflow prints hints for agents
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Sample invoice from the invoice2data project (MIT); fictional company and data.

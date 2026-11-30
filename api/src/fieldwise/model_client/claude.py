@@ -19,6 +19,7 @@ from fieldwise.model_client.base import (
     Usage,
 )
 from fieldwise.model_client.prompt import SYSTEM_PROMPT, request_text
+from fieldwise.pricing import claude_cost
 
 MAX_TOKENS = 16000
 # Server-side refusal fallback is available for these model families (not Haiku).
@@ -94,6 +95,12 @@ class ClaudeModelClient:
 
         return RawExtraction(
             output=output,
-            usage=Usage(response.usage.input_tokens, response.usage.output_tokens),
+            usage=Usage(
+                response.usage.input_tokens,
+                response.usage.output_tokens,
+                claude_cost(
+                    response.model, response.usage.input_tokens, response.usage.output_tokens
+                ),
+            ),
             model=response.model,
         )

@@ -11,6 +11,7 @@ from fieldwise.model_client import ModelClient
 from fieldwise.pipeline import ExtractionPipeline
 from fieldwise.routes import router
 from fieldwise.storage import Storage
+from fieldwise.tracing import Tracer
 from fieldwise.worker import Worker
 
 
@@ -43,7 +44,8 @@ def create_app(
 
     db = Database(settings.database_path)
     storage = Storage(settings.uploads_dir, settings.exports_dir)
-    worker = Worker(db, ExtractionPipeline(db, storage, model_client))
+    tracer = Tracer(settings.mlflow_tracking_uri, settings.mlflow_experiment)
+    worker = Worker(db, ExtractionPipeline(db, storage, model_client, tracer))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -54,6 +56,7 @@ def create_app(
             yield
         finally:
             worker.stop()
+            tracer.flush()
 
     app = FastAPI(
         title="Fieldwise API",
@@ -65,6 +68,7 @@ def create_app(
     app.state.db = db
     app.state.storage = storage
     app.state.worker = worker
+    app.state.tracer = tracer
     install_error_handlers(app)
     app.include_router(router)
     return app

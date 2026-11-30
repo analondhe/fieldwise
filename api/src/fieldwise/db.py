@@ -98,6 +98,8 @@ MIGRATIONS: list[list[str]] = [
     ],
     # 5 — ticket 08: table fields carry their sub-field definitions (ADR 0022)
     ["ALTER TABLE field_definitions ADD COLUMN sub_fields_json TEXT"],
+    # 6 — ticket 09: what the document's model calls cost in USD; NULL if unknown (ADR 0023)
+    ["ALTER TABLE documents ADD COLUMN cost_usd REAL"],
 ]
 
 
@@ -268,6 +270,9 @@ class Database:
                        COUNT(d.id) AS total,
                        SUM(d.state IN ('done', 'failed')) AS completed,
                        SUM(d.state = 'failed') AS failed,
+                       CASE WHEN SUM(d.state = 'done' AND d.cost_usd IS NULL) > 0 THEN NULL
+                            ELSE COALESCE(SUM(CASE WHEN d.state = 'done' THEN d.cost_usd END), 0)
+                       END AS cost_usd,
                        (SELECT COUNT(*) FROM field_definitions f WHERE f.run_id = r.id)
                            AS field_count,
                        (SELECT d2.filename FROM documents d2 WHERE d2.run_id = r.id
@@ -291,6 +296,7 @@ class Database:
                     "failed": r["failed"] or 0,
                 },
                 "field_count": r["field_count"],
+                "cost_usd": r["cost_usd"],  # same rule as the run's usage (ADR 0023)
                 "first_filename": r["first_filename"],
             }
             for r in rows
@@ -448,6 +454,7 @@ class Database:
         model: str,
         input_tokens: int,
         output_tokens: int,
+        cost_usd: float | None,
     ) -> None:
         """Persist one checked value per defined field and mark the document done, atomically.
 
@@ -482,6 +489,6 @@ class Database:
             )
             conn.execute(
                 "UPDATE documents SET state = 'done', error = NULL, model = ?, input_tokens = ?,"
-                " output_tokens = ?, updated_at = ? WHERE id = ?",
-                (model, input_tokens, output_tokens, now(), document_id),
+                " output_tokens = ?, cost_usd = ?, updated_at = ? WHERE id = ?",
+                (model, input_tokens, output_tokens, cost_usd, now(), document_id),
             )

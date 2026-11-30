@@ -32,6 +32,7 @@ import {
   type RunResults,
   type RunState,
 } from "@/lib/api";
+import { usageLine, usageTitle } from "@/lib/usage";
 
 const POLL_MS = 1000;
 const FINAL_STATES: RunState[] = ["ready_for_review", "confirmed"];
@@ -124,6 +125,12 @@ export function RunView() {
           {run && (
             <p className="text-sm text-muted-foreground">
               Created {new Date(run.created_at).toLocaleString()}
+              {run.progress.completed > run.progress.failed && (
+                <span title={usageTitle(run.usage)} className="tabular-nums">
+                  {" · "}
+                  {usageLine(run.usage)}
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -246,7 +253,17 @@ function ProgressCard({ run }: { run: Run }) {
                   {d.page_count} page{d.page_count === 1 ? "" : "s"}
                 </span>
               </div>
-              <DocumentStateBadge state={d.state} />
+              <div className="flex shrink-0 items-center gap-3">
+                {d.state === "done" && (
+                  <span
+                    className="text-xs text-muted-foreground tabular-nums"
+                    title={usageTitle(d.usage)}
+                  >
+                    {usageLine(d.usage)}
+                  </span>
+                )}
+                <DocumentStateBadge state={d.state} />
+              </div>
             </li>
           ))}
         </ul>

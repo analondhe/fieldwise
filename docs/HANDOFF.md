@@ -10,7 +10,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Tickets 01–08 done (2026-11-28 to 30).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files. Not built yet: MLflow tracing (09), eval harness (10), demo/deploy (11).
+- **Design: complete. Tickets 01–09 done (2026-11-28 to 30).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files; an MLflow trace per document (Docker Compose, http://localhost:5001) and tokens + cost per document and run. Not built yet: eval harness (10), demo/deploy (11).
 - Repo: `github.com/analondhe/fieldwise` (public since 2026-11-30, MIT licence). Branch `main`.
 
 ### What exists (tickets 01–08)
@@ -60,7 +60,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - **Exports:** JSON with lineage; CSV/Parquet = clean main file + separate lineage file + one file per table field (zip). Parquet typed.
 - **Frontend:** Next.js App Router + TypeScript + Tailwind + shadcn/ui + TanStack Table. **Not Streamlit** — owner wants a real UI, same stack as their earlier Data Onboarding Agent.
 - **Backend:** Python 3.12, FastAPI, uv. Docker Compose for local. Single user, no auth.
-- **Tracing:** MLflow (OTel exporter is v2).
+- **Tracing:** MLflow, one trace per document; cost from OpenRouter's report or a Claude price table, `null` if unknown ([ADR 0023](adr/0023-tracing-and-cost.md)). OTel exporter is v2.
 - **Testing:** primary seam = HTTP API with a fake model client; real PDFs. UI not auto-tested in v1.
 - **Evals:** 10 hand-labeled public PDFs of mixed types (find them online; at least invoice + non-invoice, at least one with a table), golden answers file, `make eval`; strict + fuzzy (~90%) text match; report confident-wrong.
 - **Demo:** hosted demo replays recorded runs (no live model calls); web on Vercel, API on Render/Fly.io.
@@ -77,7 +77,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 09 (MLflow tracing and cost)** — trace each document extraction, model call, retry, and check, with tokens and cost. Then ticket 10 (eval harness: 10 hand-labeled public PDFs, at least one with a table), which needs 04, 08, and 09.
+**Next step: ticket 10 (eval harness)** — 10 hand-labeled public PDFs (at least one with a table), field accuracy, source-check catch rate, confident-wrong count, cost and latency per document (cost is already stored per document, ADR 0023). Then ticket 11 (demo mode and deployment; deploying needs the owner's OK).
 
 ## Working preferences of the owner
 

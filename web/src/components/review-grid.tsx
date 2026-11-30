@@ -37,6 +37,7 @@ import {
   type Run,
   type RunResults,
 } from "@/lib/api";
+import { usageLine, usageTitle } from "@/lib/usage";
 import { FIELD_TYPE_LABEL } from "@/lib/field-types";
 import { flaggedCells, formatValue, isTableValue, needsAttention, STATUS_CELL } from "@/lib/review";
 import { cn } from "@/lib/utils";
@@ -219,6 +220,14 @@ export function ReviewGrid({ run, results, onResults, onRun }: ReviewGridProps) 
                           {attention.get(doc.id)} to review
                         </div>
                       ) : null}
+                      {doc.state === "done" && (
+                        <div
+                          className="pl-6 text-xs text-muted-foreground tabular-nums"
+                          title={usageTitle(doc.usage)}
+                        >
+                          {usageLine(doc.usage)}
+                        </div>
+                      )}
                     </th>
                     {doc.state === "failed" || !doc.values ? (
                       <td colSpan={results.fields.length} className="px-3 py-2">

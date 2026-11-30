@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # OpenRouter `reasoning.effort`: "none" turns thinking off (cheaper, faster); empty
     # leaves the model's default. Models whose reasoning is mandatory need it empty.
     openrouter_reasoning_effort: str = "none"
+    # MLflow tracing (ADR 0012, 0023): on when a tracking URI is set, e.g. http://mlflow:5000.
+    mlflow_tracking_uri: str | None = None
+    mlflow_experiment: str = "fieldwise"
     max_files_per_run: int = 20
     max_file_bytes: int = 25 * 1024 * 1024
 

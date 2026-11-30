@@ -116,9 +116,14 @@ class OpenRouterModelClient:
             raise ModelClientError("The model returned malformed JSON.") from exc
 
         usage = data.get("usage") or {}
+        cost = usage.get("cost")  # what OpenRouter billed for this call, in USD (ADR 0023)
         return RawExtraction(
             output=output,
-            usage=Usage(usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+            usage=Usage(
+                usage.get("prompt_tokens", 0),
+                usage.get("completion_tokens", 0),
+                float(cost) if isinstance(cost, int | float) else None,
+            ),
             model=data.get("model") or self.model,
         )
 

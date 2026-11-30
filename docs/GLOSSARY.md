@@ -31,6 +31,8 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Output filter** | Code-enforced allowlist: only fields defined and selected at confirmation are exported. |
 | **Export** | A JSON, CSV, or Parquet download generated from stored values of a confirmed run, without re-extraction. |
 | **Model client** | The provider-agnostic interface to the extraction model; Claude in production, a fake in tests. |
+| **Trace** | MLflow's record of one document's extraction: model calls with prompts, raw answers, tokens and cost, then every check and the retry (ADR 0023). Never holds the PDF. |
+| **Usage** | A document's or run's input tokens, output tokens, and cost in USD over all its model calls, the retry included; cost is `null` when the model's price is unknown (ADR 0023). |
 | **Golden set** | Hand-labeled PDFs with expected values used by the eval harness. |
 | **Eval** | Running the real pipeline on the golden set and measuring quality, cost, and latency. |
 | **Confident-wrong** | A value that is wrong but has status `verified` — the most dangerous error class; target is zero. |

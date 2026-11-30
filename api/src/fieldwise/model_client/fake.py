@@ -32,6 +32,7 @@ class FakeModelClient:
         self._gate.set()
         self._lock = threading.Lock()
         self.calls: list[FakeCall] = []
+        self.cost_usd: float | None = 0.003  # per call; None plays a model with no known price
 
     def script(self, filename: str, *responses: dict[str, Any] | Exception) -> None:
         self._scripts[filename] = list(responses)
@@ -66,4 +67,4 @@ class FakeModelClient:
         scripted = responses[min(attempt, len(responses) - 1)]
         if isinstance(scripted, Exception):
             raise scripted
-        return RawExtraction(output=scripted, usage=Usage(1000, 100), model="fake")
+        return RawExtraction(output=scripted, usage=Usage(1000, 100, self.cost_usd), model="fake")

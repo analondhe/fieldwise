@@ -6,10 +6,27 @@ services:
         required: false
     environment:
       FIELDWISE_DATA_DIR: /data
+      # Tracing (ADR 0012, 0023). Extraction keeps working if MLflow is down.
+      FIELDWISE_MLFLOW_TRACKING_URI: http://mlflow:5000
     volumes:
       - ./data:/data
     ports:
       - "8000:8000"
+    depends_on:
+      mlflow:
+        condition: service_started
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts mlflow:5000,localhost:5001,127.0.0.1:5001
+    volumes:
+      - ./data/mlflow:/mlflow
+    ports:
+      - "5001:5000"  # 5000 is taken by AirPlay on macOS
 
   web:
     build:
