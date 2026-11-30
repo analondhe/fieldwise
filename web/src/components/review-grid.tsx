@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CellDetailSheet } from "@/components/cell-detail-sheet";
+import { ExportPanel } from "@/components/export-panel";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -22,7 +23,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -130,18 +130,14 @@ export function ReviewGrid({ run, results, onResults, onRun }: ReviewGridProps) 
 
   return (
     <div className="space-y-4">
-      {confirmed ? (
-        <Alert>
-          <ShieldCheckIcon />
-          <AlertTitle>Confirmed</AlertTitle>
-          <AlertDescription>
-            {run.confirmed_at && `Confirmed ${new Date(run.confirmed_at).toLocaleString()}. `}
-            Results are frozen. Only the {includedNames.length} included field
-            {includedNames.length === 1 ? "" : "s"} will be exported; export arrives in the next
-            release.
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {confirmed && (
+        <ExportPanel
+          runId={run.id}
+          confirmedAt={run.confirmed_at}
+          includedCount={includedNames.length}
+          excluded={results.fields.filter((f) => !included[f])}
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4 text-sm">

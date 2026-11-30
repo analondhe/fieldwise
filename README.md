@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–06 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm); past runs are listed and can be deleted. Exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–07 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields, tracing, and evals are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -46,6 +46,7 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 | `PATCH /v1/runs/{id}/results` | Review: `{"edits": [{"document_id", "field", "value"}], "fields": {"total": {"included": false}}}`. Edits are re-checked (a valid edit is `unverified` + `edited`); `"revert": true` restores the model's value. All or nothing; only while `ready_for_review`. |
 | `POST /v1/runs/{id}/confirm` | Freezes the run (`confirmed`); needs at least one included field. Further changes return `409 run_confirmed`. |
 | `GET /v1/runs/{id}/edits` | The edit log: field, model value, what was typed, corrected value. |
+| `GET /v1/runs/{id}/export?format=json\|csv\|parquet` | Confirmed runs only. JSON: every value with status and lineage. CSV/Parquet: a zip of `main` (one row per document, clean values), `lineage` (one row per document × field), and `manifest.json`. Only included fields are written ([ADR 0021](docs/adr/0021-export-details.md)). |
 | `GET /health` | Liveness. |
 
 **Field definitions:** `name` (letters, digits, underscores), `type`, `description`, `required`, and for `text` / `list_of_text` an optional `pattern` (regular expression, full match) and `allowed_values` (matched ignoring case).
@@ -75,6 +76,8 @@ curl -s -X POST localhost:8000/v1/runs \
 # → {"id": "run_…", "state": "pending", ...}
 curl -s localhost:8000/v1/runs/run_…            # poll until "ready_for_review"
 curl -s localhost:8000/v1/runs/run_…/results
+curl -s -X POST localhost:8000/v1/runs/run_…/confirm
+curl -s -OJ "localhost:8000/v1/runs/run_…/export?format=parquet"   # → fieldwise_run_…_parquet.zip
 ```
 
 ## Development
@@ -165,6 +168,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0018 OpenRouter provider for open models](docs/adr/0018-openrouter-provider-for-open-models.md)
   - [0019 Retry with reasons](docs/adr/0019-retry-with-reasons.md)
   - [0020 Review: edits, selection, confirm](docs/adr/0020-review-edits-selection-confirm.md)
+  - [0021 Export details](docs/adr/0021-export-details.md)
 - Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
 ## Roadmap
@@ -179,7 +183,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 04 | Single automatic retry | 03 | done |
 | 05 | Multi-document runs | 01 | done |
 | 06 | Review grid and confirmation | 03, 05 | done |
-| 07 | Exports and output filter | 06 | — |
+| 07 | Exports and output filter | 06 | done |
 | 08 | Table field type | 07 | — |
 | 09 | MLflow tracing and cost | 01 | — |
 | 10 | Eval harness | 04, 08, 09 | — |

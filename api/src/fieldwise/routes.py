@@ -5,8 +5,9 @@ from fastapi import APIRouter, File, Form, Request, Response, UploadFile
 
 from fieldwise.checks import Status
 from fieldwise.config import Settings
-from fieldwise.db import Database, RunSnapshot, new_id
+from fieldwise.db import Database, RunSnapshot, new_id, now
 from fieldwise.errors import ApiError
+from fieldwise.exports import ExportFormat, build_export
 from fieldwise.fields import parse_field_definitions
 from fieldwise.pdf import UnreadablePdf, page_count
 from fieldwise.review import ResultsPatch, plan_changes, state_error
@@ -277,3 +278,42 @@ def list_edits(request: Request, run_id: str) -> dict[str, Any]:
             for e in db.list_edits(run_id)
         ]
     }
+
+
+_EXPORT_MEDIA_TYPES = {
+    ExportFormat.JSON: "application/json",
+    ExportFormat.CSV: "application/zip",
+    ExportFormat.PARQUET: "application/zip",
+}
+
+
+@router.get("/v1/runs/{run_id}/export")
+def export_run(request: Request, run_id: str, format: str = "json") -> Response:
+    """Download a confirmed run as JSON, or CSV/Parquet zips (ADR 0009, 0021).
+
+    Built from stored values only; only fields included at confirmation are written.
+    """
+    _, db, storage, _ = _deps(request)
+    try:
+        fmt = ExportFormat(format)
+    except ValueError:
+        raise ApiError(
+            422, "invalid_format", "format must be one of: json, csv, parquet."
+        ) from None
+    snapshot = _snapshot(db, run_id)
+    if snapshot.run["state"] != "confirmed":
+        raise ApiError(409, "run_not_confirmed", "Confirm the run before exporting it.")
+    filename = (
+        f"fieldwise_{run_id}.json" if fmt is ExportFormat.JSON else f"fieldwise_{run_id}_{fmt}.zip"
+    )
+    # A confirmed run is frozen, so a file built earlier is still correct.
+    content = storage.read_export(run_id, filename)
+    if content is None:
+        export = build_export(snapshot, fmt, now())
+        storage.save_export(run_id, export.filename, export.content)
+        content = export.content
+    return Response(
+        content,
+        media_type=_EXPORT_MEDIA_TYPES[fmt],
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

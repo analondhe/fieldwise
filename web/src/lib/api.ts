@@ -171,6 +171,12 @@ export function confirmRun(runId: string): Promise<Run> {
   return request<Run>(`/v1/runs/${encodeURIComponent(runId)}/confirm`, { method: "POST" });
 }
 
+export type ExportFormat = "json" | "csv" | "parquet";
+
+export function exportUrl(runId: string, format: ExportFormat): string {
+  return `${BASE}/v1/runs/${encodeURIComponent(runId)}/export?format=${format}`;
+}
+
 export function resultsUrl(runId: string): string {
   return `${BASE}/v1/runs/${encodeURIComponent(runId)}/results`;
 }

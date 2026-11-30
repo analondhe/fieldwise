@@ -28,3 +28,14 @@ class Storage:
 
     def read_pdf(self, stored_path: str) -> bytes:
         return (self.uploads_dir / stored_path).read_bytes()
+
+    def read_export(self, run_id: str, filename: str) -> bytes | None:
+        path = self.exports_dir / run_id / filename
+        return path.read_bytes() if path.is_file() else None
+
+    def save_export(self, run_id: str, filename: str, content: bytes) -> None:
+        path = self.exports_dir / run_id / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_bytes(content)
+        tmp.replace(path)  # atomic: a reader never sees a half-written export
