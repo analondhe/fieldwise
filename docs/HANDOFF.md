@@ -6,13 +6,12 @@ Last updated: 2026-11-30 (after ticket 08). Read this first in a new session, th
 
 A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs, define fields (name, type, description, constraints), and Claude extracts only those fields. Every value comes with its page and verbatim source text; **code** (not the model) checks it and assigns a status: `verified`, `unverified`, `invalid`, or `missing`. The user reviews results in a grid, edits values, drops fields, confirms, and exports JSON / CSV / Parquet. A code-enforced output filter guarantees only confirmed fields are exported.
 
-**Why it exists:** portfolio project for the owner, a data engineer moving into forward-deployed / AI engineer roles. It should look like a real product, combine agent work with data engineering, and report measured quality (field accuracy, source-check catch rate, confident-wrong count, cost per document).
+**Goal:** look like a real product, combine agent work with data engineering, and report measured quality (field accuracy, source-check catch rate, confident-wrong count, cost per document).
 
 ## Current state
 
 - **Design: complete. Tickets 01–08 done (2026-11-28 to 30).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files. Not built yet: MLflow tracing (09), eval harness (10), demo/deploy (11).
-- Repo: remote `github.com/analondhe/fieldwise` (**PRIVATE — do not make public, publish, or link it anywhere until the owner says so**). Two local clones exist: `~/orca/fieldwise` (where ticket 01 was built) and `~/code/fieldwise` (pull before working there).
-- Branch `main`.
+- Repo: `github.com/analondhe/fieldwise` (public since 2026-11-30, MIT licence). Branch `main`.
 
 ### What exists (tickets 01–08)
 - `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST/GET /v1/runs`, `GET/DELETE /v1/runs/{id}`, `GET/PATCH /v1/runs/{id}/results`, `POST /v1/runs/{id}/confirm`, `GET /v1/runs/{id}/edits`, `GET /v1/runs/{id}/export`, `/health`); `exports.py` (output filter `exported_fields` + JSON/CSV/Parquet writers, ADR 0021); `review.py` (validates and checks review changes, ADR 0020); `tables.py` (table fields, ADR 0022: per-cell checks, table status, row edits); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py` (first call → checks → one retry with hints → keep better status → persist).
@@ -85,14 +84,13 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - Wants v1 fast (target 2–3 days), but with a legit, production-looking UI — no shortcuts that look like prototypes.
 - Likes to be consulted on design choices; give a recommendation with each question.
 - Wants everything documented; keep spec, ADRs, glossary, README, and ticket checkboxes up to date as work lands. Add a new ADR when a new significant decision is made.
-- Commit with clear messages; push to the private remote. Never commit `data/`, `.env`, or keys.
-- Their earlier Data Onboarding Agent (Python, FastAPI, DuckDB, dbt, Postgres, MCP, MLflow, Next.js, Docker; human review queue; eval framework; 310 tests) is not in the home folder — likely on GitHub under `analondhe`. Its patterns (review queue, eval harness, confident-wrong metric) are prior art worth reusing.
+- Commit with clear messages and push. The repo is public: never commit `data/`, `.env`, keys, or real people's or companies' documents (test PDFs must be fictional).
+- Prior art: the owner's earlier Data Onboarding Agent (Python, FastAPI, DuckDB, dbt, Postgres, MCP, MLflow, Next.js, Docker; human review queue; eval framework). Its patterns (review queue, eval harness, confident-wrong metric) are worth reusing.
 
 ## Open items
 
 - Source check vs table layouts: largely solved by the single-line quoting rule (2026-11-29, sample invoice 6/6 verified). The fallback idea (accept a quote whose lines each appear on the page) is no longer needed unless the eval shows otherwise.
-- Qwen sometimes expands abbreviations in quotes ("Rechnungsnummer" for "Rechnungsnr."), which correctly fails the source check; the retry didn't fix it on the German sample.
+- Qwen sometimes expands abbreviations in quotes ("Rechnungsnummer" for "Rechnungsnr."), which correctly fails the source check; the retry didn't fix it on the German sample. (The German fixture is now a generated fictional invoice with the same text; live results above were on the earlier real one.)
 - Qwen thinking is now off by default (owner's choice, 2026-11-29): same invoice, same 3 verified / 3 unverified, output 381 vs 3,376 tokens, 2 s vs 17 s, ~$0.001 vs ~$0.007. One difference: for `products` it returned the description line "Acme beeswax" instead of the name "Beeswax XL". Confirm accuracy in the eval (ticket 10); compare `FIELDWISE_OPENROUTER_REASONING_EFFORT=none` vs `low`.
 - Dates with non-English month names (`7. Mai 2014`, `20 mars 2023`) are `invalid` because only English names are parsed. Adding German/French/Spanish month names fits ADR 0016 (no ambiguity) — ask the owner whether to add it.
-- Locate the Data Onboarding Agent repo to reuse UI/test patterns (check the owner's GitHub repos).
-- Confirm with the owner before anything outward-facing: making the repo public, deploying the demo, or adding it to the portfolio site (`~/anaghaalondhe.github.io`).
+- Confirm with the owner before anything else outward-facing, such as deploying the demo or linking the project anywhere.

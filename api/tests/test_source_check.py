@@ -3,7 +3,7 @@
 import pytest
 from conftest import FIXTURES, INVOICE_PDF, create_run, wait_for_state
 
-TWO_PAGES = FIXTURES / "qualityhosting_invoice_2_pages.pdf"
+TWO_PAGES = FIXTURES / "musterhosting_invoice_2_pages.pdf"
 SCANNED = FIXTURES / "azure_interior_invoice_scanned.pdf"
 
 

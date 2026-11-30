@@ -99,7 +99,7 @@ npm install
 API_URL=http://localhost:8000 npm run dev    # http://localhost:3000
 ```
 
-Tests drive the HTTP API only; the model client is the single substitution point ([ADR 0011](docs/adr/0011-testing-and-evals.md)). Test PDFs are sample invoices from [invoice2data](https://github.com/invoice-x/invoice2data) (MIT) plus a rendered "scan"; see `api/tests/fixtures/README.md`.
+Tests drive the HTTP API only; the model client is the single substitution point ([ADR 0011](docs/adr/0011-testing-and-evals.md)). Test PDFs are fictional: a sample invoice from [invoice2data](https://github.com/invoice-x/invoice2data) (MIT), a generated German 2-page invoice, and a rendered "scan"; see `api/tests/fixtures/README.md`.
 
 ## Why
 
@@ -194,3 +194,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 11 | Demo mode and deployment | 07, 10 | — |
 
 **v2:** agent-suggested fields, saved templates, exceptions-only batch review, Postgres, click-to-source highlighting, relevant-page routing, cross-field rules, OpenTelemetry export, retention policies, invoice reconciliation.
+
+## License
+
+[MIT](LICENSE)
