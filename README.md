@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–05 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Past runs are listed and can be deleted. Review and exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–06 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm); past runs are listed and can be deleted. Exports are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -42,7 +42,10 @@ Everything the web app does goes through this public API ([ADR 0001](docs/adr/00
 | `GET /v1/runs` | Past runs, newest first, with progress. |
 | `DELETE /v1/runs/{id}` | Deletes the run, its results, uploaded PDFs, and exports (`204`). `409 run_in_progress` while it is being processed. |
 | `GET /v1/runs/{id}` | State (`pending` → `processing` → `ready_for_review`), progress, per-document state and error. Poll this. |
-| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `retried`, `original_value` (as printed), `page` (where the source text was found), `original_page` (as reported), `source_text`. `409 run_not_ready` until processed. |
+| `GET /v1/runs/{id}/results` | Per document, one entry per defined field: `value` (normalized), `status`, `status_detail`, `retried`, `edited`, `original_value` (as printed), `page` (where the source text was found), `original_page` (as reported), `source_text`. `409 run_not_ready` until processed. |
+| `PATCH /v1/runs/{id}/results` | Review: `{"edits": [{"document_id", "field", "value"}], "fields": {"total": {"included": false}}}`. Edits are re-checked (a valid edit is `unverified` + `edited`); `"revert": true` restores the model's value. All or nothing; only while `ready_for_review`. |
+| `POST /v1/runs/{id}/confirm` | Freezes the run (`confirmed`); needs at least one included field. Further changes return `409 run_confirmed`. |
+| `GET /v1/runs/{id}/edits` | The edit log: field, model value, what was typed, corrected value. |
 | `GET /health` | Liveness. |
 
 **Field definitions:** `name` (letters, digits, underscores), `type`, `description`, `required`, and for `text` / `list_of_text` an optional `pattern` (regular expression, full match) and `allowed_values` (matched ignoring case).
@@ -129,7 +132,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | Path | Contents |
 |---|---|
 | `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite), `tests/` |
-| `web/` | Next.js app: runs list, new-run screen (multi-PDF upload + field builder), run/results screen |
+| `web/` | Next.js app: runs list, new-run screen (multi-PDF upload + field builder), run screen with review grid |
 | `docker-compose.yml` | Local stack: API + web |
 | `evals/` | Golden set and eval harness (ticket 10; placeholder) |
 | `docs/spec/` | Product spec |
@@ -161,6 +164,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0017 Source check rules](docs/adr/0017-source-check-rules.md)
   - [0018 OpenRouter provider for open models](docs/adr/0018-openrouter-provider-for-open-models.md)
   - [0019 Retry with reasons](docs/adr/0019-retry-with-reasons.md)
+  - [0020 Review: edits, selection, confirm](docs/adr/0020-review-edits-selection-confirm.md)
 - Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
 ## Roadmap
@@ -174,7 +178,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 03 | Source check and lineage | 02 | done |
 | 04 | Single automatic retry | 03 | done |
 | 05 | Multi-document runs | 01 | done |
-| 06 | Review grid and confirmation | 03, 05 | — |
+| 06 | Review grid and confirmation | 03, 05 | done |
 | 07 | Exports and output filter | 06 | — |
 | 08 | Table field type | 07 | — |
 | 09 | MLflow tracing and cost | 01 | — |

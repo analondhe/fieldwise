@@ -9,6 +9,7 @@ from fieldwise.db import Database, RunSnapshot, new_id
 from fieldwise.errors import ApiError
 from fieldwise.fields import parse_field_definitions
 from fieldwise.pdf import UnreadablePdf, page_count
+from fieldwise.review import ResultsPatch, plan_changes, state_error
 from fieldwise.storage import Storage
 from fieldwise.worker import Worker
 
@@ -36,12 +37,16 @@ def _run_view(snapshot: RunSnapshot) -> dict[str, Any]:
         "state": run["state"],
         "created_at": run["created_at"],
         "updated_at": run["updated_at"],
+        "confirmed_at": run["confirmed_at"],
         "progress": {
             "total": len(documents),
             "completed": sum(1 for d in documents if d["state"] in ("done", "failed")),
             "failed": sum(1 for d in documents if d["state"] == "failed"),
         },
-        "fields": [f.model_dump(mode="json") for f in snapshot.fields],
+        "fields": [
+            {**f.model_dump(mode="json"), "included": snapshot.included[f.name]}
+            for f in snapshot.fields
+        ],
         "documents": [
             {
                 "id": d["id"],
@@ -66,6 +71,7 @@ def _values_view(snapshot: RunSnapshot, document_id: str) -> dict[str, Any]:
             "status": row["status"] if row else Status.MISSING.value,
             "status_detail": row["status_detail"] if row else None,
             "retried": bool(row["retried"]) if row else False,
+            "edited": bool(row["edited"]) if row else False,
             "original_value": json.loads(row["original_value_json"]) if row else None,
             "page": row["page"] if row else None,
             "original_page": row["original_page"] if row else None,
@@ -183,11 +189,7 @@ def get_run(request: Request, run_id: str) -> dict[str, Any]:
     return _run_view(_snapshot(db, run_id))
 
 
-@router.get("/v1/runs/{run_id}/results")
-def get_results(request: Request, run_id: str) -> dict[str, Any]:
-    """Per document, one entry per defined field: value, page, and source text."""
-    _, db, _, _ = _deps(request)
-    snapshot = _snapshot(db, run_id)
+def _results_view(snapshot: RunSnapshot) -> dict[str, Any]:
     state = snapshot.run["state"]
     if state not in RESULTS_READY_STATES:
         raise ApiError(
@@ -196,9 +198,10 @@ def get_results(request: Request, run_id: str) -> dict[str, Any]:
             f"Run is {state}; results are available once it is ready_for_review.",
         )
     return {
-        "run_id": run_id,
+        "run_id": snapshot.run["id"],
         "state": state,
         "fields": [f.name for f in snapshot.fields],
+        "field_selection": dict(snapshot.included),
         "documents": [
             {
                 "id": d["id"],
@@ -209,4 +212,68 @@ def get_results(request: Request, run_id: str) -> dict[str, Any]:
             }
             for d in snapshot.documents
         ],
+    }
+
+
+@router.get("/v1/runs/{run_id}/results")
+def get_results(request: Request, run_id: str) -> dict[str, Any]:
+    """Per document, one entry per defined field: value, status, lineage, review flags."""
+    _, db, _, _ = _deps(request)
+    return _results_view(_snapshot(db, run_id))
+
+
+@router.patch("/v1/runs/{run_id}/results")
+def review_results(request: Request, run_id: str, patch: ResultsPatch) -> dict[str, Any]:
+    """Apply reviewer edits, reverts, and field selection (ADR 0020). All or nothing."""
+    _, db, _, _ = _deps(request)
+    snapshot = _snapshot(db, run_id)
+    if snapshot.run["state"] != "ready_for_review":
+        raise state_error(snapshot.run["state"])
+    changes, selection = plan_changes(snapshot, patch)
+    outcome = db.apply_review(run_id, changes, selection)
+    if outcome == "missing":
+        raise ApiError(404, "run_not_found", f"No run with ID {run_id!r}.")
+    if outcome != "ok":
+        raise state_error(outcome)
+    return _results_view(_snapshot(db, run_id))
+
+
+@router.post("/v1/runs/{run_id}/confirm")
+def confirm_run(request: Request, run_id: str) -> dict[str, Any]:
+    """Freeze the run for export. Flagged values may be confirmed; lineage records them."""
+    _, db, _, _ = _deps(request)
+    outcome = db.confirm_run(run_id)
+    if outcome == "missing":
+        raise ApiError(404, "run_not_found", f"No run with ID {run_id!r}.")
+    if outcome == "no_fields":
+        raise ApiError(
+            422, "no_fields_selected", "Include at least one field before confirming the run."
+        )
+    if outcome == "confirmed":
+        raise ApiError(409, "run_already_confirmed", "The run is already confirmed.")
+    if outcome != "ok":
+        raise state_error(outcome)
+    return _run_view(_snapshot(db, run_id))
+
+
+@router.get("/v1/runs/{run_id}/edits")
+def list_edits(request: Request, run_id: str) -> dict[str, Any]:
+    """Every reviewer edit and revert, oldest first: (field, model value, corrected value)."""
+    _, db, _, _ = _deps(request)
+    _snapshot(db, run_id)
+    return {
+        "edits": [
+            {
+                "document_id": e["document_id"],
+                "filename": e["filename"],
+                "field": e["field_name"],
+                "model_value": json.loads(e["model_value_json"]),
+                "input": json.loads(e["input_json"]) if e["input_json"] is not None else None,
+                "corrected_value": json.loads(e["corrected_value_json"]),
+                "status": e["status"],
+                "reverted": bool(e["reverted"]),
+                "created_at": e["created_at"],
+            }
+            for e in db.list_edits(run_id)
+        ]
     }

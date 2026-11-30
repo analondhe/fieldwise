@@ -16,6 +16,8 @@ export interface FieldDefinition {
   required?: boolean;
   pattern?: string | null;
   allowed_values?: string[] | null;
+  /** Field selection at review; only returned by the API. */
+  included?: boolean;
 }
 
 export interface RunDocument {
@@ -31,6 +33,7 @@ export interface Run {
   state: RunState;
   created_at: string;
   updated_at: string;
+  confirmed_at: string | null;
   progress: { total: number; completed: number; failed: number };
   fields: FieldDefinition[];
   documents: RunDocument[];
@@ -45,6 +48,8 @@ export interface ExtractedValue {
   status_detail: string | null;
   /** Asked for again in the one retry call because the first answer wasn't verified. */
   retried: boolean;
+  /** Corrected by a reviewer (ADR 0020). */
+  edited: boolean;
   /** What the model returned, as printed in the document. */
   original_value: string | string[] | null;
   /** Page where the source text was found (falls back to the page the model reported). */
@@ -58,6 +63,7 @@ export interface RunResults {
   run_id: string;
   state: RunState;
   fields: string[];
+  field_selection: Record<string, boolean>;
   documents: (Omit<RunDocument, "page_count"> & {
     values: Record<string, ExtractedValue> | null;
   })[];
@@ -141,6 +147,28 @@ export function getRun(runId: string): Promise<Run> {
 
 export function getResults(runId: string): Promise<RunResults> {
   return request<RunResults>(`/v1/runs/${encodeURIComponent(runId)}/results`);
+}
+
+export interface CellEdit {
+  document_id: string;
+  field: string;
+  value?: unknown;
+  revert?: boolean;
+}
+
+export function reviewResults(
+  runId: string,
+  body: { edits?: CellEdit[]; fields?: Record<string, { included: boolean }> },
+): Promise<RunResults> {
+  return request<RunResults>(`/v1/runs/${encodeURIComponent(runId)}/results`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function confirmRun(runId: string): Promise<Run> {
+  return request<Run>(`/v1/runs/${encodeURIComponent(runId)}/confirm`, { method: "POST" });
 }
 
 export function resultsUrl(runId: string): string {

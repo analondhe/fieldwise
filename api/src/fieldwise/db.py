@@ -73,6 +73,29 @@ MIGRATIONS: list[list[str]] = [
     ["ALTER TABLE extracted_values ADD COLUMN original_page INTEGER"],
     # 3 — ticket 04: which fields were asked for again in the retry call
     ["ALTER TABLE extracted_values ADD COLUMN retried INTEGER NOT NULL DEFAULT 0"],
+    # 4 — ticket 06: review (ADR 0020): edits, model snapshot for revert, selection, confirm
+    [
+        "ALTER TABLE extracted_values ADD COLUMN edited INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE extracted_values ADD COLUMN model_value_json TEXT",
+        "ALTER TABLE extracted_values ADD COLUMN model_status TEXT",
+        "ALTER TABLE extracted_values ADD COLUMN model_status_detail TEXT",
+        "UPDATE extracted_values SET model_value_json = value_json, model_status = status,"
+        " model_status_detail = status_detail",
+        "ALTER TABLE field_definitions ADD COLUMN included INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE runs ADD COLUMN confirmed_at TEXT",
+        """CREATE TABLE edits (
+            id                   INTEGER PRIMARY KEY,
+            document_id          TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            field_name           TEXT NOT NULL,
+            model_value_json     TEXT,      -- what the model returned, as printed
+            input_json           TEXT,      -- what the reviewer typed (null for a revert)
+            corrected_value_json TEXT,      -- normalized result
+            status               TEXT NOT NULL,
+            reverted             INTEGER NOT NULL DEFAULT 0,
+            created_at           TEXT NOT NULL
+        )""",
+        "CREATE INDEX edits_document ON edits(document_id)",
+    ],
 ]
 
 
@@ -92,6 +115,17 @@ class RunSnapshot:
     fields: list[FieldDefinition]
     documents: list[sqlite3.Row]
     values: dict[str, dict[str, sqlite3.Row]]  # document_id -> field_name -> row
+    included: dict[str, bool]  # field selection (ADR 0020)
+
+
+@dataclass(frozen=True)
+class CellChange:
+    """One reviewed cell: an edit (with its check result) or a revert (check is None)."""
+
+    document_id: str
+    field: str
+    input: Any
+    check: CheckResult | None
 
 
 def _field_definition(r: sqlite3.Row) -> FieldDefinition:
@@ -130,7 +164,13 @@ class Database:
         values: dict[str, dict[str, sqlite3.Row]] = {}
         for r in rows:
             values.setdefault(r["document_id"], {})[r["field_name"]] = r
-        return RunSnapshot(run, [_field_definition(f) for f in fields], documents, values)
+        return RunSnapshot(
+            run,
+            [_field_definition(f) for f in fields],
+            documents,
+            values,
+            {f["name"]: bool(f["included"]) for f in fields},
+        )
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -264,6 +304,97 @@ class Database:
             exists = conn.execute("SELECT 1 FROM runs WHERE id = ?", (run_id,)).fetchone()
             return "in_progress" if exists else "not_found"
 
+    # --- review (ADR 0020) ---------------------------------------------------
+
+    def apply_review(
+        self, run_id: str, changes: list[CellChange], selection: dict[str, bool]
+    ) -> str:
+        """Apply edits, reverts and field selection atomically, only while the run is
+        `ready_for_review`. Returns "ok" or the run's blocking state ("missing" if gone)."""
+        ts = now()
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")  # state check and writes in one transaction
+            run = conn.execute("SELECT state FROM runs WHERE id = ?", (run_id,)).fetchone()
+            if run is None:
+                return "missing"
+            if run["state"] != "ready_for_review":
+                return run["state"]
+            for change in changes:
+                row = conn.execute(
+                    "SELECT * FROM extracted_values WHERE document_id = ? AND field_name = ?",
+                    (change.document_id, change.field),
+                ).fetchone()
+                if change.check is None:  # revert to the model's value
+                    value_json, status, detail = (
+                        row["model_value_json"],
+                        row["model_status"],
+                        row["model_status_detail"],
+                    )
+                    edited = 0
+                else:
+                    value_json = json.dumps(change.check.value)
+                    status, detail = change.check.status.value, change.check.detail
+                    edited = 1
+                conn.execute(
+                    "UPDATE extracted_values SET value_json = ?, status = ?, status_detail = ?,"
+                    " edited = ? WHERE document_id = ? AND field_name = ?",
+                    (value_json, status, detail, edited, change.document_id, change.field),
+                )
+                conn.execute(
+                    "INSERT INTO edits (document_id, field_name, model_value_json, input_json,"
+                    " corrected_value_json, status, reverted, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        change.document_id,
+                        change.field,
+                        row["original_value_json"],
+                        json.dumps(change.input) if change.check is not None else None,
+                        value_json,
+                        status,
+                        int(change.check is None),
+                        ts,
+                    ),
+                )
+            for name, included in selection.items():
+                conn.execute(
+                    "UPDATE field_definitions SET included = ? WHERE run_id = ? AND name = ?",
+                    (int(included), run_id, name),
+                )
+            if changes or selection:
+                conn.execute("UPDATE runs SET updated_at = ? WHERE id = ?", (ts, run_id))
+            return "ok"
+
+    def confirm_run(self, run_id: str) -> str:
+        """`ready_for_review` → `confirmed`. Returns "ok", "no_fields", or the blocking state."""
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            run = conn.execute("SELECT state FROM runs WHERE id = ?", (run_id,)).fetchone()
+            if run is None:
+                return "missing"
+            if run["state"] != "ready_for_review":
+                return run["state"]
+            included = conn.execute(
+                "SELECT COUNT(*) FROM field_definitions WHERE run_id = ? AND included = 1",
+                (run_id,),
+            ).fetchone()[0]
+            if not included:
+                return "no_fields"
+            ts = now()
+            conn.execute(
+                "UPDATE runs SET state = 'confirmed', confirmed_at = ?, updated_at = ?"
+                " WHERE id = ?",
+                (ts, ts, run_id),
+            )
+            return "ok"
+
+    def list_edits(self, run_id: str) -> list[sqlite3.Row]:
+        with self.connect() as conn:
+            return conn.execute(
+                "SELECT e.*, d.filename FROM edits e JOIN documents d ON d.id = e.document_id"
+                " WHERE d.run_id = ? ORDER BY e.id",
+                (run_id,),
+            ).fetchall()
+
     def run_ids_in_states(self, states: tuple[str, ...]) -> list[str]:
         marks = ",".join("?" * len(states))
         with self.connect() as conn:
@@ -321,7 +452,8 @@ class Database:
             conn.executemany(
                 "INSERT INTO extracted_values (document_id, field_name, value_json,"
                 " original_value_json, page, original_page, source_text, status, status_detail,"
-                " retried) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " retried, model_value_json, model_status, model_status_detail)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         document_id,
@@ -334,6 +466,9 @@ class Database:
                         check.status.value,
                         check.detail,
                         int(name in retried),
+                        json.dumps(check.value),
+                        check.status.value,
+                        check.detail,
                     )
                     for name, (raw, check) in values.items()
                 ],

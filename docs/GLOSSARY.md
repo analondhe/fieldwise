@@ -21,8 +21,9 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Retry** | One extra model call per document that asks only for fields that were not `verified`, telling the model why each failed (ADR 0019). A retried value replaces the original only if its status is better. |
 | **Lineage** | Where a value came from and what happened to it: page, source text, status, retried, edited, original model value. |
 | **Review** | The step where the user inspects results, edits values, and selects fields. |
-| **Edit** | A user correction to a value; re-validated, flagged `edited`, original model value kept. |
-| **Field selection** | Which fields the user includes in the output at review time. |
+| **Edit** | A user correction to a value; re-validated with the type check (a valid edit is `unverified`), flagged `edited`, original model value kept, and logged; can be reverted (ADR 0020). |
+| **Needs attention** | A cell the reviewer should look at: `invalid`, or not `verified` and not edited. |
+| **Field selection** | Which fields the user includes in the output at review time. All fields start included. |
 | **Confirmation** | The user's explicit approval that freezes a run and allows export. |
 | **Output filter** | Code-enforced allowlist: only fields defined and selected at confirmation are exported. |
 | **Export** | A JSON, CSV, or Parquet download generated from stored values of a confirmed run, without re-extraction. |

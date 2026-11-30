@@ -56,6 +56,7 @@ def test_happy_path_one_pdf_text_fields(client, fake):
             "status": "verified",  # valid, and quoted from the real PDF text
             "status_detail": None,
             "retried": False,  # everything verified, so no retry call
+            "edited": False,
             "original_value": raw["value"],
             "original_page": raw["page"],
         }
@@ -109,6 +110,7 @@ def test_fields_the_model_did_not_return_still_get_one_entry(client, fake):
         "status": "missing",
         "status_detail": None,
         "retried": True,  # missing fields are asked for once more
+        "edited": False,
         "original_value": None,
         "page": None,
         "original_page": None,

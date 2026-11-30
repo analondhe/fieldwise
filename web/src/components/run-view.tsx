@@ -11,7 +11,7 @@ import {
   FileJsonIcon,
   FileTextIcon,
   Loader2Icon,
-  RotateCcwIcon,
+  ShieldCheckIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -20,32 +20,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { DeleteRunButton } from "@/components/delete-run-button";
-import { StatusBadge, STATUS_ORDER, statusLabel } from "@/components/status-badge";
+import { ReviewGrid } from "@/components/review-grid";
 import {
   ApiError,
   getResults,
   getRun,
   resultsUrl,
   type DocumentState,
-  type ExtractedValue,
-  type FieldStatus,
-  type NormalizedValue,
   type Run,
   type RunResults,
   type RunState,
 } from "@/lib/api";
-import { FIELD_TYPE_LABEL } from "@/lib/field-types";
-import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
 const FINAL_STATES: RunState[] = ["ready_for_review", "confirmed"];
@@ -173,7 +159,7 @@ export function RunView() {
         </Alert>
       )}
 
-      {!run ? <LoadingCard /> : !results ? <ProgressCard run={run} /> : <ResultsCards results={results} run={run} />}
+      {!run ? <LoadingCard /> : !results ? <ProgressCard run={run} /> : <ReviewGrid run={run} results={results} onResults={setResults} onRun={setRun} />}
     </div>
   );
 }
@@ -182,7 +168,9 @@ function RunStateBadge({ state }: { state: RunState }) {
   const ready = FINAL_STATES.includes(state);
   return (
     <Badge variant={ready ? "default" : "secondary"}>
-      {ready ? (
+      {state === "confirmed" ? (
+        <ShieldCheckIcon data-icon="inline-start" />
+      ) : ready ? (
         <CheckCircle2Icon data-icon="inline-start" />
       ) : state === "processing" ? (
         <Loader2Icon data-icon="inline-start" className="animate-spin" />
@@ -271,189 +259,5 @@ function ProgressCard({ run }: { run: Run }) {
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function ResultsCards({ results, run }: { results: RunResults; run: Run }) {
-  const definitions = Object.fromEntries(run.fields.map((f) => [f.name, f]));
-  return (
-    <div className="space-y-6">
-      {results.documents.map((doc) => (
-        <Card key={doc.id}>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileTextIcon className="size-4 text-muted-foreground" />
-              {doc.filename}
-            </CardTitle>
-            <CardDescription>
-              {doc.values ? <StatusSummary values={doc.values} /> : "Extraction failed for this document"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {doc.state === "failed" || !doc.values ? (
-              <Alert variant="destructive">
-                <AlertTriangleIcon />
-                <AlertTitle>Extraction failed</AlertTitle>
-                <AlertDescription>{doc.error ?? "Unknown error"}</AlertDescription>
-              </Alert>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead className="w-[26%]">Field</TableHead>
-                      <TableHead className="w-[26%]">Value</TableHead>
-                      <TableHead className="w-36">Status</TableHead>
-                      <TableHead className="w-14 text-right">Page</TableHead>
-                      <TableHead>Source text</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {results.fields.map((name) => {
-                      const v = doc.values![name];
-                      const definition = definitions[name];
-                      return (
-                        <TableRow key={name} className={cn(v.status === "invalid" && "bg-red-50/40 dark:bg-red-500/5")}>
-                          <TableCell className="align-top whitespace-normal">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-sm font-medium">{name}</span>
-                              {definition?.required && (
-                                <span className="text-xs text-muted-foreground" title="Required">
-                                  *
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {definition ? FIELD_TYPE_LABEL[definition.type] : ""}
-                              {definition?.description ? ` · ${definition.description}` : ""}
-                            </div>
-                          </TableCell>
-                          <TableCell className="align-top whitespace-normal">
-                            <ValueCell value={v} />
-                          </TableCell>
-                          <TableCell className="align-top whitespace-normal">
-                            <div className="flex flex-wrap items-center gap-1">
-                              <StatusBadge status={v.status} required={definition?.required} />
-                              {v.retried && <RetriedMark verified={v.status === "verified"} />}
-                            </div>
-                            {v.status_detail && (
-                              <p className="mt-1 text-xs text-muted-foreground">{v.status_detail}</p>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right align-top tabular-nums">
-                            {v.page ?? "—"}
-                            {v.original_page !== v.page && v.page !== null && (
-                              <div
-                                className="text-xs text-muted-foreground"
-                                title="The page the model reported"
-                              >
-                                model: {v.original_page ?? "—"}
-                              </div>
-                            )}
-                          </TableCell>
-                          <TableCell className="align-top whitespace-normal">
-                            {v.source_text ? (
-                              <blockquote className="border-l-2 pl-2 font-mono text-xs text-muted-foreground">
-                                {v.source_text}
-                              </blockquote>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ))}
-      <p className="text-xs text-muted-foreground">
-        Statuses are computed by code, not by the model: a value is verified only when its
-        source text is in the PDF and the value is in its source text. Editing and export
-        arrive in the next releases.
-      </p>
-    </div>
-  );
-}
-
-function RetriedMark({ verified }: { verified: boolean }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground" />
-        }
-      >
-        <RotateCcwIcon className="size-3" />
-        Retried
-      </TooltipTrigger>
-      <TooltipContent>
-        {verified
-          ? "The first answer wasn't verified; the retry fixed it."
-          : "The first answer wasn't verified, so it was asked for once more, with the reason."}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-function StatusSummary({ values }: { values: Record<string, ExtractedValue> }) {
-  const counts = new Map<FieldStatus, number>();
-  for (const v of Object.values(values)) counts.set(v.status, (counts.get(v.status) ?? 0) + 1);
-  return (
-    <span>
-      {STATUS_ORDER.filter((s) => counts.get(s))
-        .map((s) => `${counts.get(s)} ${statusLabel(s).toLowerCase()}`)
-        .join(" · ")}
-    </span>
-  );
-}
-
-function formatValue(value: NormalizedValue): string {
-  if (value === null) return "";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (Array.isArray(value)) return value.join(", ");
-  return String(value);
-}
-
-function ValueCell({ value: v }: { value: ExtractedValue }) {
-  const original = Array.isArray(v.original_value)
-    ? v.original_value.join(", ")
-    : v.original_value;
-  const shown = formatValue(v.value);
-  return (
-    <div className="space-y-1">
-      {v.value === null ? (
-        v.status === "invalid" ? (
-          <span className="text-muted-foreground italic">Could not be read</span>
-        ) : (
-          <span className="text-muted-foreground italic">Not found</span>
-        )
-      ) : Array.isArray(v.value) ? (
-        <div className="flex flex-wrap gap-1">
-          {v.value.map((item, i) => (
-            <Badge key={i} variant="secondary" className="font-normal">
-              {item}
-            </Badge>
-          ))}
-        </div>
-      ) : (
-        <span
-          className={cn(
-            "font-medium",
-            (typeof v.value === "number" || /^-?\d/.test(String(v.value))) && "font-mono tabular-nums",
-          )}
-        >
-          {shown}
-        </span>
-      )}
-      {original && original.trim() !== shown && (
-        <p className="text-xs text-muted-foreground">
-          As printed: <span className="font-mono">{original}</span>
-        </p>
-      )}
-    </div>
   );
 }
