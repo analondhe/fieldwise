@@ -1,6 +1,6 @@
 # Handoff — Fieldwise
 
-Last updated: 2026-11-30 (after ticket 07). Read this first in a new session, then follow the links.
+Last updated: 2026-11-30 (after ticket 08). Read this first in a new session, then follow the links.
 
 ## What Fieldwise is
 
@@ -10,14 +10,14 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Tickets 01–07 done (2026-11-28 to 30).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete. Not built yet: table fields (08), MLflow tracing (09), eval harness (10), demo/deploy (11).
+- **Design: complete. Tickets 01–08 done (2026-11-28 to 30).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files. Not built yet: MLflow tracing (09), eval harness (10), demo/deploy (11).
 - Repo: remote `github.com/analondhe/fieldwise` (**PRIVATE — do not make public, publish, or link it anywhere until the owner says so**). Two local clones exist: `~/orca/fieldwise` (where ticket 01 was built) and `~/code/fieldwise` (pull before working there).
 - Branch `main`.
 
-### What exists (tickets 01–07)
-- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST/GET /v1/runs`, `GET/DELETE /v1/runs/{id}`, `GET/PATCH /v1/runs/{id}/results`, `POST /v1/runs/{id}/confirm`, `GET /v1/runs/{id}/edits`, `GET /v1/runs/{id}/export`, `/health`); `exports.py` (output filter `exported_fields` + JSON/CSV/Parquet writers, ADR 0021); `review.py` (validates and checks review changes, ADR 0020); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py` (first call → checks → one retry with hints → keep better status → persist).
-- `api/tests/` — 203 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence; `test_retry.py`: retry paths and hints; `test_multi_document.py`: limits, order, failure isolation, run list, deletion; `test_review.py`: edits, revert, selection, confirm guards, edit log; `test_exports.py`: file contents, Parquet types, output filter, no model calls). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
-- `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs` (list + delete; home redirects here), `/runs/new` (multi-PDF dropzone in `components/pdf-dropzone.tsx`, field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (review grid in `components/review-grid.tsx` on TanStack Table v9 — `useTable`/`tableFeatures`/`createColumnHelper`, not v8's `useReactTable`; cell detail in `components/cell-detail-sheet.tsx`; helpers in `lib/review.ts`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
+### What exists (tickets 01–08)
+- `api/` — FastAPI + uv. `create_app(settings, model_client)` in `app.py`; routes in `routes.py` (`POST/GET /v1/runs`, `GET/DELETE /v1/runs/{id}`, `GET/PATCH /v1/runs/{id}/results`, `POST /v1/runs/{id}/confirm`, `GET /v1/runs/{id}/edits`, `GET /v1/runs/{id}/export`, `/health`); `exports.py` (output filter `exported_fields` + JSON/CSV/Parquet writers, ADR 0021); `review.py` (validates and checks review changes, ADR 0020); `tables.py` (table fields, ADR 0022: per-cell checks, table status, row edits); `fields.py` (field definitions + constraint validation, runtime schema, output filter `RuntimeSchema.parse`); `checks.py` (`check_value` = type check, ADR 0016, then source check, ADR 0017; `TextLayer`); `pdf.py` (`text_layer` via pdfplumber); `model_client/` (`base.py` interface, `prompt.py` shared instructions, `claude.py`, `openrouter.py`, `fake.py`; `app.build_model_client` picks by setting); `worker.py` (single worker thread, ADR 0014); `db.py` (SQLite schema + queries); `storage.py`, `pipeline.py` (first call → checks → one retry with hints → keep better status → persist).
+- `api/tests/` — 240 API-level tests (`test_field_types.py`: types/constraints; `test_source_check.py`: verified/unverified/wrong page/scans/precedence; `test_retry.py`: retry paths and hints; `test_multi_document.py`: limits, order, failure isolation, run list, deletion; `test_review.py`: edits, revert, selection, confirm guards, edit log; `test_exports.py`: file contents, Parquet types, output filter, no model calls; `test_tables.py`: table definitions, cell statuses, table retry, row edits, table export files). Fixtures (3 real PDFs incl. a 2-page and a scanned one) are described in `tests/fixtures/README.md`. with `FakeModelClient` (scripted by filename; `hold()`/`release()` to observe processing) and a real invoice PDF fixture. Run `cd api && uv run pytest`.
+- `web/` — Next.js 16 App Router, shadcn/ui (`base-nova` style, Base UI primitives — use the `render` prop, not `asChild`). Screens: `/runs` (list + delete; home redirects here), `/runs/new` (multi-PDF dropzone in `components/pdf-dropzone.tsx`, field builder in `components/field-builder.tsx`: types, required, constraints, drag/keyboard/menu reorder), `/runs/[id]` (review grid in `components/review-grid.tsx` on TanStack Table v9 — `useTable`/`tableFeatures`/`createColumnHelper`, not v8's `useReactTable`; cell detail in `components/cell-detail-sheet.tsx`, which becomes a row editor for tables via `components/table-rows-editor.tsx`; helpers in `lib/review.ts`). Browser calls `/api/*`, rewritten to `API_URL` (ADR 0015).
 - `docker-compose.yml` — `api` (port 8000, `./data` mounted at `/data`) + `web` (port 3000). `.env.example` lists env vars.
 
 ### Gotchas learned so far
@@ -34,6 +34,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - dnd-kit was skipped (unmaintained since 2024); reorder is native drag + keyboard + menu.
 - **OpenRouter + Qwen3.8-27B ran live on 2026-11-29** (sample invoice, 6 fields): all 6 values correct; 3 verified, 3 unverified because the PDF text layer puts labels and values on separate lines (quote "Invoice Date: 03/20/2023" isn't contiguous text) and the product quote joined separate table lines. No confident-wrong. 17 s, 2,550 in / 3,376 out tokens (~$0.007; mostly Qwen reasoning tokens). The owner's key is in the git-ignored `.env` (mode 600). The Claude path has still not run live (no Anthropic key).
 - OpenRouter client: pages rendered locally (pypdfium2, 150 dpi JPEG, max 30 pages), `response_format` strict schema, provider prefs `require_parameters` + `data_collection: deny`. 404 from OpenRouter usually means no provider meets those prefs.
+- Table fields (ADR 0022): the model quotes each row's own line; cells are checked against it. Qwen copied quantities with their units (`1.00 kg`) until the number type hint said "without any unit after it"; after that, both sample invoices had every cell verified.
 - Research note on model options: `docs/research/2026-11-29-pdf-extraction-models.md`.
 
 ## Where everything is
@@ -41,7 +42,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 | Doc | Purpose |
 |---|---|
 | `docs/spec/v1.md` | Full spec: problem, 64 user stories, implementation & testing decisions, out of scope. **Source of truth.** |
-| `docs/adr/0001`–`0021` | One decision record per design choice, with reasoning. Respect them. |
+| `docs/adr/0001`–`0022` | One decision record per design choice, with reasoning. Respect them. |
 | `docs/GLOSSARY.md` | Domain vocabulary. Use these terms in code, tests, docs. |
 | `.scratch/fieldwise-v1/issues/01`–`11` | Implementation tickets (vertical slices), each with "Blocked by" and acceptance criteria. This is the issue tracker (local files). |
 | `README.md` | Overview, stack, roadmap table. |
@@ -77,7 +78,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 08 (table fields)** — needs the type, extraction schema, checks, grid row editor, and a per-table export file. Ticket 09 (MLflow tracing) is also unblocked.
+**Next step: ticket 09 (MLflow tracing and cost)** — trace each document extraction, model call, retry, and check, with tokens and cost. Then ticket 10 (eval harness: 10 hand-labeled public PDFs, at least one with a table), which needs 04, 08, and 09.
 
 ## Working preferences of the owner
 

@@ -294,7 +294,7 @@ def test_every_scalar_type_and_constraint_is_accepted_and_returned(client, fake)
         ({"type": "text", "allowed_values": []}, "non-empty list"),
         ({"type": "text", "allowed_values": ["A", " "]}, "non-empty strings"),
         ({"type": "text", "allowed_values": ["Net 15", "net 15"]}, "unique"),
-        ({"type": "table"}, "Input should be"),
+        ({"type": "table"}, "at least one sub-field"),
     ],
 )
 def test_invalid_constraints_are_rejected_with_a_reason(client, field, message):

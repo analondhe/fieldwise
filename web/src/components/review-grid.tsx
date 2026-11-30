@@ -10,6 +10,7 @@ import {
   PencilIcon,
   RotateCcwIcon,
   ShieldCheckIcon,
+  TableIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CellDetailSheet } from "@/components/cell-detail-sheet";
@@ -37,7 +38,7 @@ import {
   type RunResults,
 } from "@/lib/api";
 import { FIELD_TYPE_LABEL } from "@/lib/field-types";
-import { formatValue, needsAttention, STATUS_CELL } from "@/lib/review";
+import { flaggedCells, formatValue, isTableValue, needsAttention, STATUS_CELL } from "@/lib/review";
 import { cn } from "@/lib/utils";
 
 type DocumentRow = RunResults["documents"][number];
@@ -385,6 +386,22 @@ function FieldHeader({
 }
 
 function CellValue({ value: v }: { value: ExtractedValue }) {
+  if (isTableValue(v.value)) {
+    const flagged = flaggedCells(v.value);
+    return (
+      <span className="flex flex-col">
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <TableIcon className="size-3.5 text-muted-foreground" />
+          {formatValue(v.value)}
+        </span>
+        {flagged > 0 && (
+          <span className="text-xs text-muted-foreground">
+            {flagged} cell{flagged === 1 ? "" : "s"} to check
+          </span>
+        )}
+      </span>
+    );
+  }
   if (v.value === null) {
     return (
       <span className="text-muted-foreground italic">

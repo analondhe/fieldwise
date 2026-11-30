@@ -23,7 +23,18 @@ class FieldType(StrEnum):
     DATE = "date"
     BOOLEAN = "boolean"
     LIST_OF_TEXT = "list_of_text"
-    # Ticket 08 adds TABLE.
+    TABLE = "table"
+
+
+# A table's sub-fields hold one value per cell (ADR 0022): no lists, no nested tables.
+SUB_FIELD_TYPES = {
+    FieldType.TEXT,
+    FieldType.NUMBER,
+    FieldType.MONEY,
+    FieldType.DATE,
+    FieldType.BOOLEAN,
+}
+MAX_SUB_FIELDS = 30
 
 
 # Pattern and allowed values constrain text; for list of text they apply to each item.
@@ -39,6 +50,27 @@ class FieldDefinition(BaseModel):
     required: bool = False
     pattern: str | None = Field(default=None, max_length=MAX_PATTERN_LENGTH)
     allowed_values: list[str] | None = Field(default=None, max_length=MAX_ALLOWED_VALUES)
+    sub_fields: list["FieldDefinition"] | None = Field(default=None, max_length=MAX_SUB_FIELDS)
+
+    @model_validator(mode="after")
+    def _check_sub_fields(self) -> Self:
+        if self.type is not FieldType.TABLE:
+            if self.sub_fields is not None:
+                raise ValueError("Only table fields have sub-fields.")
+            return self
+        if not self.sub_fields:
+            raise ValueError("A table field needs at least one sub-field.")
+        seen: set[str] = set()
+        for sub in self.sub_fields:
+            if sub.type not in SUB_FIELD_TYPES:
+                raise ValueError(
+                    f"Sub-field {sub.name!r}: a table cell must be text, number, money, date, "
+                    "or boolean (no lists or nested tables)."
+                )
+            if sub.name.lower() in seen:
+                raise ValueError(f"Duplicate sub-field name {sub.name!r}.")
+            seen.add(sub.name.lower())
+        return self
 
     @model_validator(mode="after")
     def _check_constraints(self) -> Self:
@@ -116,19 +148,76 @@ def parse_field_definitions(raw: str | None) -> list[FieldDefinition]:
     return [d for _, d in definitions]
 
 
+class RowOutput(BaseModel):
+    """One table row as the model returns it: cells as printed, plus the row's lineage."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    cells: dict[str, Any] = Field(default_factory=dict)
+    page: int | None = None
+    source_text: str | None = None
+
+
+class TableOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    rows: list[RowOutput] = Field(default_factory=list)
+
+
 def _value_schema(field_type: FieldType) -> dict[str, Any]:
     if field_type is FieldType.LIST_OF_TEXT:
         return {"type": ["array", "null"], "items": {"type": "string"}}
     return {"type": ["string", "null"]}
 
 
+_LINEAGE_SCHEMA = {
+    "page": {"type": ["integer", "null"]},
+    "source_text": {"type": ["string", "null"]},
+}
+
+
+def _field_schema(f: "FieldDefinition") -> dict[str, Any]:
+    if f.type is FieldType.TABLE:
+        assert f.sub_fields
+        cells = {
+            "type": "object",
+            "properties": {
+                s.name: {**_value_schema(s.type), "description": s.description or s.name}
+                for s in f.sub_fields
+            },
+            "required": [s.name for s in f.sub_fields],
+            "additionalProperties": False,
+        }
+        row = {
+            "type": "object",
+            "properties": {"cells": cells, **_LINEAGE_SCHEMA},
+            "required": ["cells", "page", "source_text"],
+            "additionalProperties": False,
+        }
+        return {
+            "type": "object",
+            "description": f.description or f.name,
+            "properties": {"rows": {"type": "array", "items": row}},
+            "required": ["rows"],
+            "additionalProperties": False,
+        }
+    return {
+        "type": "object",
+        "description": f.description or f.name,
+        "properties": {"value": _value_schema(f.type), **_LINEAGE_SCHEMA},
+        "required": ["value", "page", "source_text"],
+        "additionalProperties": False,
+    }
+
+
 _TYPE_HINTS = {
     FieldType.TEXT: "text",
-    FieldType.NUMBER: "a number, copied as printed",
+    FieldType.NUMBER: "a number, copied as printed, without any unit after it",
     FieldType.MONEY: "an amount of money, copied as printed (with any currency symbol)",
     FieldType.DATE: "a date, copied as printed",
     FieldType.BOOLEAN: "a yes/no value or checkbox, copied as printed",
     FieldType.LIST_OF_TEXT: "a list: one array item per entry, each copied as printed",
+    FieldType.TABLE: "a table: one row per entry, each cell copied as printed",
 }
 
 
@@ -149,20 +238,7 @@ class RuntimeSchema:
 
     def json_schema(self) -> dict[str, Any]:
         """A strict JSON schema: every defined field, nothing else, nullable values."""
-        properties = {
-            f.name: {
-                "type": "object",
-                "description": f.description or f.name,
-                "properties": {
-                    "value": _value_schema(f.type),
-                    "page": {"type": ["integer", "null"]},
-                    "source_text": {"type": ["string", "null"]},
-                },
-                "required": ["value", "page", "source_text"],
-                "additionalProperties": False,
-            }
-            for f in self.fields
-        }
+        properties = {f.name: _field_schema(f) for f in self.fields}
         return {
             "type": "object",
             "properties": properties,
@@ -179,13 +255,29 @@ class RuntimeSchema:
         """
         raw = raw if isinstance(raw, dict) else {}
         parsed: dict[str, FieldOutput] = {}
-        for index, name in enumerate(self.names):
+        for index, f in enumerate(self.fields):
             try:
-                item = self.model.model_validate({name: raw.get(name)})
-                parsed[name] = getattr(item, _attr(index)) or FieldOutput()
+                item = getattr(self.model.model_validate({f.name: raw.get(f.name)}), _attr(index))
             except ValidationError:
-                parsed[name] = FieldOutput()
+                item = None
+            if isinstance(item, TableOutput):
+                item = _table_output(f, item)
+            parsed[f.name] = item or FieldOutput()
         return parsed
+
+
+def _table_output(field: "FieldDefinition", table: TableOutput) -> FieldOutput:
+    """A table as a FieldOutput whose value is its rows, keeping only defined sub-fields."""
+    assert field.sub_fields
+    rows = [
+        {
+            "cells": {s.name: row.cells.get(s.name) for s in field.sub_fields},
+            "page": row.page,
+            "source_text": row.source_text,
+        }
+        for row in table.rows
+    ]
+    return FieldOutput(value=rows or None)
 
 
 def _attr(index: int) -> str:
@@ -199,7 +291,10 @@ def build_runtime_schema(definitions: list[FieldDefinition]) -> RuntimeSchema:
         "RuntimeSchema",
         __config__=ConfigDict(extra="ignore"),
         **{
-            _attr(i): (FieldOutput | None, Field(default=None, alias=d.name))
+            _attr(i): (
+                (TableOutput if d.type is FieldType.TABLE else FieldOutput) | None,
+                Field(default=None, alias=d.name),
+            )
             for i, d in enumerate(definitions)
         },
     )

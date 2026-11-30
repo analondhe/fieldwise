@@ -28,6 +28,18 @@ const STARTER_FIELDS: Partial<FieldRow>[] = [
   { name: "invoice_date", type: "date", description: "Date the invoice was issued" },
   { name: "vendor_name", type: "text", description: "Company that issued the invoice" },
   { name: "total", type: "money", description: "Grand total including tax", required: true },
+  {
+    name: "line_items",
+    type: "table",
+    description: "One row per invoice line",
+    // Fixed keys (below 1000) so server and client render the same ids.
+    subFields: [
+      { key: 100, name: "description", type: "text", description: "", required: true },
+      { key: 101, name: "quantity", type: "number", description: "", required: false },
+      { key: 102, name: "unit_price", type: "money", description: "", required: false },
+      { key: 103, name: "amount", type: "money", description: "Line total", required: false },
+    ],
+  },
 ];
 
 export function NewRunForm() {

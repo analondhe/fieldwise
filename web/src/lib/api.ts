@@ -4,7 +4,17 @@
 export type RunState = "pending" | "processing" | "ready_for_review" | "confirmed";
 export type DocumentState = "pending" | "processing" | "done" | "failed";
 
-export type FieldType = "text" | "number" | "money" | "date" | "boolean" | "list_of_text";
+export type FieldType =
+  | "text"
+  | "number"
+  | "money"
+  | "date"
+  | "boolean"
+  | "list_of_text"
+  | "table";
+
+/** Types a table cell can have (ADR 0022): no lists, no nested tables. */
+export type SubFieldType = "text" | "number" | "money" | "date" | "boolean";
 
 /** Deterministic trust label computed by code (ADR 0005). */
 export type FieldStatus = "missing" | "invalid" | "unverified" | "verified";
@@ -16,8 +26,19 @@ export interface FieldDefinition {
   required?: boolean;
   pattern?: string | null;
   allowed_values?: string[] | null;
+  /** Table fields only: the columns of each row. */
+  sub_fields?: SubFieldDefinition[] | null;
   /** Field selection at review; only returned by the API. */
   included?: boolean;
+}
+
+export interface SubFieldDefinition {
+  name: string;
+  type: SubFieldType;
+  description: string;
+  required?: boolean;
+  pattern?: string | null;
+  allowed_values?: string[] | null;
 }
 
 export interface RunDocument {
@@ -39,8 +60,29 @@ export interface Run {
   documents: RunDocument[];
 }
 
+/** A scalar cell value, normalized like a field's value. */
+export type CellValue = string | number | boolean | null;
+
+export interface TableCell {
+  status: FieldStatus;
+  detail: string | null;
+  edited: boolean;
+}
+
+/** One checked row of a table field (ADR 0022). */
+export interface TableRow {
+  values: Record<string, CellValue>;
+  cells: Record<string, TableCell>;
+  /** What the model printed for each cell (unchanged by edits). */
+  original_values: Record<string, string | null>;
+  page: number | null;
+  original_page: number | null;
+  /** The row's own line, quoted by the model; null for a row added by a reviewer. */
+  source_text: string | null;
+}
+
 /** Normalized value: money is a decimal string, dates are ISO 8601 (ADR 0016). */
-export type NormalizedValue = string | number | boolean | string[] | null;
+export type NormalizedValue = string | number | boolean | string[] | TableRow[] | null;
 
 export interface ExtractedValue {
   value: NormalizedValue;
@@ -50,8 +92,8 @@ export interface ExtractedValue {
   retried: boolean;
   /** Corrected by a reviewer (ADR 0020). */
   edited: boolean;
-  /** What the model returned, as printed in the document. */
-  original_value: string | string[] | null;
+  /** What the model returned, as printed in the document (raw rows for a table). */
+  original_value: string | string[] | unknown[] | null;
   /** Page where the source text was found (falls back to the page the model reported). */
   page: number | null;
   /** Page the model reported. */
@@ -147,6 +189,12 @@ export function getRun(runId: string): Promise<Run> {
 
 export function getResults(runId: string): Promise<RunResults> {
   return request<RunResults>(`/v1/runs/${encodeURIComponent(runId)}/results`);
+}
+
+/** One row of a table edit: cells as typed, and the current row it came from. */
+export interface RowEdit {
+  cells: Record<string, string | null>;
+  source_row?: number | null;
 }
 
 export interface CellEdit {

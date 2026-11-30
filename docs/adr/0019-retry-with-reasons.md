@@ -16,6 +16,8 @@ ADR 0005 retries non-verified fields once. A blind retry often repeats the same 
 - If the retry call fails (API error, malformed output), the first results stand and the document is still `done`; no field is flagged `retried`.
 - Token usage of both calls is added together.
 
+Table fields ([0022](0022-table-fields.md)): a retried table also wins on a tie in status if more of its cells are verified.
+
 ## Consequences
 - Statuses still come only from code: a hint can help the model find the right quote, but it can't make a value `verified` on its own.
 - At most two model calls per document; documents with everything verified cost one call.

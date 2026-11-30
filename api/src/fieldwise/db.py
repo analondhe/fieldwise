@@ -96,6 +96,8 @@ MIGRATIONS: list[list[str]] = [
         )""",
         "CREATE INDEX edits_document ON edits(document_id)",
     ],
+    # 5 — ticket 08: table fields carry their sub-field definitions (ADR 0022)
+    ["ALTER TABLE field_definitions ADD COLUMN sub_fields_json TEXT"],
 ]
 
 
@@ -136,6 +138,7 @@ def _field_definition(r: sqlite3.Row) -> FieldDefinition:
         required=bool(r["required"]),
         pattern=r["pattern"],
         allowed_values=json.loads(r["allowed_values_json"]) if r["allowed_values_json"] else None,
+        sub_fields=json.loads(r["sub_fields_json"]) if r["sub_fields_json"] else None,
     )
 
 
@@ -210,7 +213,8 @@ class Database:
             )
             conn.executemany(
                 "INSERT INTO field_definitions (run_id, position, name, type, description,"
-                " required, pattern, allowed_values_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " required, pattern, allowed_values_json, sub_fields_json)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         run_id,
@@ -221,6 +225,9 @@ class Database:
                         int(f.required),
                         f.pattern,
                         json.dumps(f.allowed_values) if f.allowed_values is not None else None,
+                        json.dumps([s.model_dump(mode="json") for s in f.sub_fields])
+                        if f.sub_fields is not None
+                        else None,
                     )
                     for i, f in enumerate(fields)
                 ],

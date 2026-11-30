@@ -1,5 +1,6 @@
 """Review: validate reviewer changes and turn them into checked cell changes (ADR 0020)."""
 
+import json
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from fieldwise.checks import CheckResult, Status, type_check
 from fieldwise.db import CellChange, RunSnapshot
 from fieldwise.errors import ApiError
-
-EDITED_DETAIL = "Edited by a reviewer; not checked against the document."
+from fieldwise.fields import FieldType
+from fieldwise.tables import EDITED_DETAIL, TableEditError, check_table_edit
 
 
 class CellEdit(BaseModel):
@@ -16,7 +17,9 @@ class CellEdit(BaseModel):
 
     document_id: str
     field: str
-    value: Any = None  # what the reviewer typed; any format the type check accepts
+    # What the reviewer typed; any format the type check accepts. For a table field: the
+    # full list of rows, each {"cells": {...}, "source_row": index or null} (ADR 0022).
+    value: Any = None
     revert: bool = False  # restore the model's value instead
 
 
@@ -67,6 +70,15 @@ def plan_changes(
             problems.append({**where, "message": "The document failed, so it has no values."})
         elif edit.revert:
             changes.append(CellChange(edit.document_id, edit.field, None, None))
+        elif definition.type is FieldType.TABLE:
+            row = snapshot.values.get(edit.document_id, {}).get(edit.field)
+            current = json.loads(row["value_json"]) if row else None
+            try:
+                check = check_table_edit(definition, edit.value, current)
+            except TableEditError as exc:
+                problems.append({**where, "message": str(exc)})
+            else:
+                changes.append(CellChange(edit.document_id, edit.field, edit.value, check))
         else:
             changes.append(
                 CellChange(edit.document_id, edit.field, edit.value, check_edit(definition, edit))

@@ -9,6 +9,7 @@ import {
   MoreHorizontalIcon,
   PlusIcon,
   SlidersHorizontalIcon,
+  TableIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react";
@@ -31,8 +32,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { FieldDefinition, FieldType } from "@/lib/api";
-import { CONSTRAINABLE, FIELD_TYPE_LABEL, FIELD_TYPES } from "@/lib/field-types";
+import type { FieldDefinition, FieldType, SubFieldType } from "@/lib/api";
+import {
+  CONSTRAINABLE,
+  FIELD_TYPE_LABEL,
+  FIELD_TYPES,
+  SUB_FIELD_TYPES,
+} from "@/lib/field-types";
 import { cn } from "@/lib/utils";
 
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -46,6 +52,16 @@ export interface FieldRow {
   pattern: string;
   allowedValues: string[];
   showConstraints: boolean;
+  /** Table fields: one entry per column. */
+  subFields: SubFieldRow[];
+}
+
+export interface SubFieldRow {
+  key: number;
+  name: string;
+  type: SubFieldType;
+  description: string;
+  required: boolean;
 }
 
 // Keys below 1000 are reserved for rows created during render (stable across server
@@ -54,7 +70,6 @@ let nextKey = 1000;
 
 export function newFieldRow(init: Partial<FieldRow> = {}): FieldRow {
   return {
-    key: init.key ?? nextKey++,
     name: "",
     type: "text",
     description: "",
@@ -62,7 +77,20 @@ export function newFieldRow(init: Partial<FieldRow> = {}): FieldRow {
     pattern: "",
     allowedValues: [],
     showConstraints: false,
+    subFields: [],
     ...init,
+    key: init.key ?? nextKey++,
+  };
+}
+
+export function newSubFieldRow(init: Partial<SubFieldRow> = {}): SubFieldRow {
+  return {
+    name: "",
+    type: "text",
+    description: "",
+    required: false,
+    ...init,
+    key: init.key ?? nextKey++,
   };
 }
 
@@ -77,6 +105,16 @@ export function toFieldDefinitions(rows: FieldRow[]): FieldDefinition[] {
       required: r.required,
       pattern: constrainable && r.pattern.trim() ? r.pattern.trim() : null,
       allowed_values: constrainable && r.allowedValues.length ? r.allowedValues : null,
+      ...(r.type === "table"
+        ? {
+            sub_fields: r.subFields.map((s) => ({
+              name: s.name.trim(),
+              type: s.type,
+              description: s.description.trim(),
+              required: s.required,
+            })),
+          }
+        : {}),
     };
   });
 }
@@ -93,6 +131,20 @@ export function validateFieldRows(rows: FieldRow[]): Record<number, string[]> {
       add(row.key, "Name: use letters, digits, and underscores; start with a letter or underscore.");
     else if (seen.has(name.toLowerCase())) add(row.key, "Another field already has this name.");
     seen.add(name.toLowerCase());
+    if (row.type === "table") {
+      if (row.subFields.length === 0) add(row.key, "A table needs at least one column.");
+      const columns = new Set<string>();
+      row.subFields.forEach((sub, i) => {
+        const subName = sub.name.trim();
+        const label = `Column ${i + 1}`;
+        if (!subName) add(row.key, `${label}: name is required.`);
+        else if (!NAME_PATTERN.test(subName))
+          add(row.key, `${label}: use letters, digits, and underscores.`);
+        else if (columns.has(subName.toLowerCase()))
+          add(row.key, `${label}: another column already has this name.`);
+        columns.add(subName.toLowerCase());
+      });
+    }
     if (CONSTRAINABLE.has(row.type) && row.pattern.trim()) {
       try {
         // Python named groups (?P<x>) are written (?<x>) in JavaScript.
@@ -128,7 +180,12 @@ export function FieldBuilder({ rows, onChange, errors }: FieldBuilderProps) {
 
   const duplicate = (index: number) => {
     const source = rows[index];
-    const copy = newFieldRow({ ...source, key: undefined, name: `${source.name}_copy` });
+    const copy = newFieldRow({
+      ...source,
+      key: undefined,
+      name: `${source.name}_copy`,
+      subFields: source.subFields.map((sub) => newSubFieldRow({ ...sub, key: undefined })),
+    });
     onChange([...rows.slice(0, index + 1), copy, ...rows.slice(index + 1)]);
   };
 
@@ -276,7 +333,14 @@ function FieldRowEditor({
             <Select
               items={FIELD_TYPE_LABEL}
               value={row.type}
-              onValueChange={(value) => value && onUpdate({ type: value as FieldType })}
+              onValueChange={(value) => {
+                if (!value) return;
+                const type = value as FieldType;
+                // Start a new table with one empty column so there is something to fill in.
+                const seed =
+                  type === "table" && row.subFields.length === 0 ? [newSubFieldRow()] : row.subFields;
+                onUpdate({ type, subFields: seed });
+              }}
             >
               <SelectTrigger aria-label={`Field ${index + 1} type`} className="w-full">
                 <SelectValue />
@@ -316,6 +380,14 @@ function FieldRowEditor({
 
           {constrainable && row.showConstraints && (
             <ConstraintsEditor row={row} id={id} onUpdate={onUpdate} />
+          )}
+
+          {row.type === "table" && (
+            <SubFieldsEditor
+              fieldIndex={index}
+              subFields={row.subFields}
+              onChange={(subFields) => onUpdate({ subFields })}
+            />
           )}
 
           {errors?.map((message) => (
@@ -467,6 +539,102 @@ function ConstraintsEditor({
         </div>
         <p className="text-xs text-muted-foreground">Matched ignoring case.</p>
       </div>
+    </div>
+  );
+}
+
+function SubFieldsEditor({
+  fieldIndex,
+  subFields,
+  onChange,
+}: {
+  fieldIndex: number;
+  subFields: SubFieldRow[];
+  onChange: (subFields: SubFieldRow[]) => void;
+}) {
+  const update = (key: number, patch: Partial<SubFieldRow>) =>
+    onChange(subFields.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  const field = `Field ${fieldIndex + 1}`;
+
+  return (
+    <div className="space-y-2 rounded-md border border-dashed bg-muted/30 p-3">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <TableIcon className="size-3.5" />
+        Columns: one value per row, e.g. description, quantity, unit price
+      </div>
+      <ol className="space-y-2">
+        {subFields.map((sub, i) => (
+          <li
+            key={sub.key}
+            className="grid items-center gap-2 sm:grid-cols-[minmax(0,10rem)_8.5rem_minmax(0,1fr)_auto_auto]"
+          >
+            <Input
+              value={sub.name}
+              placeholder="column_name"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label={`${field} column ${i + 1} name`}
+              className="h-7 bg-background font-mono text-xs"
+              onChange={(e) => update(sub.key, { name: e.target.value })}
+            />
+            <Select
+              items={FIELD_TYPE_LABEL}
+              value={sub.type}
+              onValueChange={(value) => value && update(sub.key, { type: value as SubFieldType })}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={`${field} column ${i + 1} type`}
+                className="h-7 w-full bg-background text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SUB_FIELD_TYPES.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              value={sub.description}
+              placeholder="What this column means (optional)"
+              aria-label={`${field} column ${i + 1} description`}
+              className="h-7 bg-background text-xs"
+              onChange={(e) => update(sub.key, { description: e.target.value })}
+            />
+            <label className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+              <Switch
+                size="sm"
+                checked={sub.required}
+                onCheckedChange={(checked) => update(sub.key, { required: checked })}
+                aria-label={`${field} column ${i + 1} required`}
+              />
+              Required
+            </label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove ${field} column ${i + 1}`}
+              disabled={subFields.length === 1}
+              onClick={() => onChange(subFields.filter((s) => s.key !== sub.key))}
+            >
+              <XIcon />
+            </Button>
+          </li>
+        ))}
+      </ol>
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        onClick={() => onChange([...subFields, newSubFieldRow()])}
+      >
+        <PlusIcon data-icon="inline-start" />
+        Add column
+      </Button>
     </div>
   );
 }

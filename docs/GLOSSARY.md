@@ -9,6 +9,9 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Field definition** | A user-defined field to extract: name, type, description, required flag, optional pattern, optional allowed values. |
 | **Field type** | One of: text, number, money, date, boolean, list of text, table. API names: `text`, `number`, `money`, `date`, `boolean`, `list_of_text`, `table`. |
 | **Table field** | A field whose value is a list of rows, each row having scalar sub-fields (e.g. line items). No nested tables. |
+| **Sub-field** | One column of a table field: a scalar field definition (text, number, money, date, boolean). Shown in the UI as a "column". |
+| **Row** | One entry of a table field, with its cells, page, and source text (the row's own line). |
+| **Cell** | One sub-field's value in one row. Has its own status; the table's status is the worst counted cell (ADR 0022). |
 | **Runtime schema** | The structured-output schema built from a run's field definitions at runtime and passed to the model. |
 | **Extracted value** | A field's value for one document, with page, source text, status, and flags. |
 | **Source text** | The verbatim text from the PDF that the model says a value came from. |

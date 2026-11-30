@@ -5,17 +5,21 @@ import logging
 
 from fieldwise.checks import CheckResult, Status, TextLayer, check_value
 from fieldwise.db import Database
-from fieldwise.fields import FieldDefinition, FieldOutput, RuntimeSchema, build_runtime_schema
+from fieldwise.fields import (
+    FieldDefinition,
+    FieldOutput,
+    FieldType,
+    RuntimeSchema,
+    build_runtime_schema,
+)
 from fieldwise.model_client import DocumentInput, ModelClient, ModelClientError
 from fieldwise.pdf import text_layer
 from fieldwise.storage import Storage
+from fieldwise.tables import RANK, check_table, verified_cells
 
 log = logging.getLogger(__name__)
 
 Checked = dict[str, tuple[FieldOutput, CheckResult]]
-
-# Higher is better; a retried value replaces the original only if it ranks higher.
-_RANK = {Status.MISSING: 0, Status.INVALID: 1, Status.UNVERIFIED: 2, Status.VERIFIED: 3}
 
 _RETRY_INSTRUCTION = {
     Status.UNVERIFIED: "Quote a short span copied exactly from one single line of the "
@@ -25,6 +29,11 @@ _RETRY_INSTRUCTION = {
     Status.MISSING: "Look again carefully. Return null only if the document truly does not "
     "contain it.",
 }
+_TABLE_RETRY_INSTRUCTION = (
+    "Return every row again. For each row, quote that row's own single line exactly as "
+    "source_text, and copy each cell exactly as it is printed on that line: just the "
+    "cell's own value, without a unit or label next to it."
+)
 
 
 class ExtractionPipeline:
@@ -48,7 +57,7 @@ class ExtractionPipeline:
         failing = [f for f in schema.fields if checked[f.name][1].status is not Status.VERIFIED]
         if failing:
             retry_schema = build_runtime_schema(failing)
-            hints = {f.name: _retry_hint(*checked[f.name]) for f in failing}
+            hints = {f.name: _retry_hint(f, *checked[f.name]) for f in failing}
             try:
                 retry = self.model_client.extract(document, retry_schema, hints)
             except ModelClientError as exc:
@@ -58,7 +67,9 @@ class ExtractionPipeline:
                 output_tokens += retry.usage.output_tokens
                 retried = {f.name for f in failing}
                 for name, candidate in _check_all(retry_schema, retry.output, layer).items():
-                    if _RANK[candidate[1].status] > _RANK[checked[name][1].status]:
+                    if _score(retry_schema, name, candidate[1]) > _score(
+                        retry_schema, name, checked[name][1]
+                    ):
                         checked[name] = candidate
 
         self.db.save_extraction(
@@ -77,11 +88,23 @@ def _check_all(schema: RuntimeSchema, raw_output: object, layer: TextLayer) -> C
 
 
 def _check(field: FieldDefinition, output: FieldOutput, layer: TextLayer) -> CheckResult:
+    if field.type is FieldType.TABLE:
+        return check_table(field, output.value, layer)
     return check_value(field, output.value, output.page, output.source_text, layer)
 
 
-def _retry_hint(output: FieldOutput, check: CheckResult) -> str:
+def _score(schema: RuntimeSchema, name: str, check: CheckResult) -> tuple[int, int]:
+    """A retried value replaces the original only if it scores higher: a better status,
+    or for a table the same status with more verified cells (ADR 0019, 0022)."""
+    is_table = next(f for f in schema.fields if f.name == name).type is FieldType.TABLE
+    return RANK[check.status], verified_cells(check) if is_table else 0
+
+
+def _retry_hint(field: FieldDefinition, output: FieldOutput, check: CheckResult) -> str:
     """Why the first attempt failed (code-generated), plus what to do instead."""
+    if field.type is FieldType.TABLE:
+        reason = "No rows were found." if check.value is None else check.detail
+        return f"{reason} {_TABLE_RETRY_INSTRUCTION}"
     if check.status is Status.MISSING:
         reason = "No value was found."
     else:

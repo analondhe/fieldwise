@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Loader2Icon, PencilIcon, RotateCcwIcon, Undo2Icon } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
+import { TableRowsEditor } from "@/components/table-rows-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,11 +15,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import type { ExtractedValue, FieldDefinition } from "@/lib/api";
+import type { ExtractedValue, FieldDefinition, RowEdit } from "@/lib/api";
 import { FIELD_TYPE_LABEL } from "@/lib/field-types";
+import { cn } from "@/lib/utils";
 import { editPayload, editText, formatValue, originalText } from "@/lib/review";
 
-const EDIT_HINT: Record<FieldDefinition["type"], string> = {
+const EDIT_HINT: Record<Exclude<FieldDefinition["type"], "table">, string> = {
   text: "Any text.",
   number: "e.g. 42 or 1,000.50",
   money: "e.g. 279.84 or $1,234.56. Stored as a decimal.",
@@ -35,15 +37,18 @@ interface CellDetailSheetProps {
   value: ExtractedValue | null;
   readOnly: boolean;
   saving: boolean;
-  onSave: (payload: string | string[]) => Promise<boolean>;
+  onSave: (payload: string | string[] | RowEdit[]) => Promise<boolean>;
   onRevert: () => Promise<boolean>;
 }
 
 export function CellDetailSheet(props: CellDetailSheetProps) {
   const { open, onOpenChange, filename, definition, value } = props;
+  const isTable = definition?.type === "table";
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
+      <SheetContent
+        className={cn("w-full gap-0 overflow-y-auto", isTable ? "data-[side=right]:sm:max-w-3xl" : "data-[side=right]:sm:max-w-md")}
+      >
         {definition && value && (
           <>
             <SheetHeader className="border-b">
@@ -57,11 +62,69 @@ export function CellDetailSheet(props: CellDetailSheetProps) {
               </SheetDescription>
             </SheetHeader>
             {/* Remount the body per cell so the edit box starts from that cell's value. */}
-            <DetailBody key={`${filename}:${definition.name}:${JSON.stringify(value)}`} {...props} definition={definition} value={value} />
+            {isTable ? (
+              <TableBody
+                key={`${filename}:${definition.name}:${JSON.stringify(value)}`}
+                {...props}
+                definition={definition}
+                value={value}
+              />
+            ) : (
+              <DetailBody
+                key={`${filename}:${definition.name}:${JSON.stringify(value)}`}
+                {...props}
+                definition={definition}
+                value={value}
+              />
+            )}
           </>
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function StatusSection({ definition, value: v }: { definition: FieldDefinition; value: ExtractedValue }) {
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge status={v.status} required={definition.required} />
+        {v.edited && (
+          <span className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
+            <PencilIcon className="size-3" /> Edited by a reviewer
+          </span>
+        )}
+        {v.retried && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <RotateCcwIcon className="size-3" /> Retried
+          </span>
+        )}
+      </div>
+      {v.status_detail && <p className="text-sm text-muted-foreground">{v.status_detail}</p>}
+    </section>
+  );
+}
+
+function TableBody({
+  definition,
+  value,
+  readOnly,
+  saving,
+  onSave,
+  onRevert,
+}: CellDetailSheetProps & { definition: FieldDefinition; value: ExtractedValue }) {
+  return (
+    <div className="space-y-5 p-4">
+      <StatusSection definition={definition} value={value} />
+      <TableRowsEditor
+        definition={definition}
+        value={value}
+        readOnly={readOnly}
+        saving={saving}
+        onSave={onSave}
+        onRevert={onRevert}
+      />
+    </div>
   );
 }
 
@@ -85,22 +148,7 @@ function DetailBody({
 
   return (
     <div className="space-y-5 p-4">
-      <section className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={v.status} required={definition.required} />
-          {v.edited && (
-            <span className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
-              <PencilIcon className="size-3" /> Edited by a reviewer
-            </span>
-          )}
-          {v.retried && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <RotateCcwIcon className="size-3" /> Retried
-            </span>
-          )}
-        </div>
-        {v.status_detail && <p className="text-sm text-muted-foreground">{v.status_detail}</p>}
-      </section>
+      <StatusSection definition={definition} value={v} />
 
       <section className="space-y-1">
         <h3 className="text-xs font-medium text-muted-foreground uppercase">Value</h3>
@@ -163,7 +211,7 @@ function DetailBody({
                 />
               )}
               <p className="text-xs text-muted-foreground">
-                {EDIT_HINT[definition.type]} Leave empty to mark it missing. Your edit is
+                {EDIT_HINT[definition.type as keyof typeof EDIT_HINT]} Leave empty to mark it missing. Your edit is
                 re-checked; it isn&apos;t re-checked against the PDF.
               </p>
               <div className="flex gap-2">
