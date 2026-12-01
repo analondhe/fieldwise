@@ -16,4 +16,5 @@ ADR 0013 decided that the hosted demo runs recorded runs of sample PDFs, with a 
 ## Consequences
 - The demo costs nothing to run and can't be used to make model calls, but it shows the real checks, statuses, review, and exports.
 - Recorded answers go stale when the prompt or schema format changes; re-record with `fieldwise-demo record` (about $0.02 with Qwen). The replay keys on file name and on whether the call is a retry.
+- **Update 2026-12-01 (owner's choice):** v1 is not hosted. The demo runs locally with `docker compose -f docker-compose.yml -f docker-compose.demo.yml up`; a hosted demo is deferred to v2. `render.yaml` and the README's deploy steps stay for then.
 - On Render's free plan the API sleeps after 15 minutes idle; the first visitor waits about a minute, and demo runs disappear when it restarts.

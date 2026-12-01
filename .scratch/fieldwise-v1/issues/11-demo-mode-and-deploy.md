@@ -4,13 +4,13 @@
 
 **Blocked by:** 07, 10
 
-**Status:** done (configuration; not deployed yet)
+**Status:** done (hosting deferred to v2)
 
 - [x] Demo mode flag serves recorded runs for sample PDFs from the eval set
 - [x] "Recorded run" banner shown; upload and live extraction disabled
 - [x] No model API key required or used in demo mode
 - [x] Deployment configuration for Vercel (web) and Render/Fly.io (API)
-- [ ] README links to the live demo and documents how to deploy (deploy steps documented; the live link waits for the owner's deploy)
+- [ ] README links to the live demo and documents how to deploy (deploy steps documented; owner deferred hosting to v2 on 2026-12-01, so there is no live link in v1)
 
 **Notes (2026-12-01):**
 - Owner's choices, recorded in [ADR 0025](../../../docs/adr/0025-demo-mode.md): replay the model's recorded answers (each viewer gets their own run; checks, review, export run live), preset fields that viewers can leave out but not add, API on Render's free plan, web on Vercel; configuration only: the owner deploys.

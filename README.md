@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **all v1 tickets (01–11) done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. An eval harness measures quality on 10 hand-labeled PDFs ([results](docs/evals.md)). A demo mode replays recorded runs with no model calls, ready to host on Vercel + Render. Live demo: not deployed yet. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **all v1 tickets (01–11) done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. An eval harness measures quality on 10 hand-labeled PDFs ([results](docs/evals.md)). A demo mode replays recorded runs with no model calls; run it locally with Docker Compose (a hosted demo is planned for v2). See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -96,9 +96,9 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build
 
 Re-record the samples after changing the prompt or schema format (real model calls, about $0.02 with Qwen): `cd api && uv run fieldwise-demo record`.
 
-### Deploying the demo
+### Deploying the demo (planned for v2)
 
-The hosted demo is the API on [Render](https://render.com) (free plan) and the web app on [Vercel](https://vercel.com), both in demo mode with no model key (ADR 0013, 0025).
+v1 is not hosted: the demo runs locally (above). These steps are kept for when it is. The hosted demo would be the API on [Render](https://render.com) (free plan) and the web app on [Vercel](https://vercel.com), both in demo mode with no model key (ADR 0013, 0025).
 
 1. **API on Render.** In the Render dashboard choose **New → Blueprint**, connect this GitHub repo, and apply `render.yaml`. It builds `api/Dockerfile` with `FIELDWISE_DEMO=1` and no keys. Wait for the deploy, then check `https://<your-service>.onrender.com/v1/demo` returns `"enabled": true`.
 2. **Web on Vercel.** **Add New → Project**, import this repo, set **Root Directory** to `web` (framework: Next.js), and add the environment variable `API_URL=https://<your-service>.onrender.com` *before* the first deploy (rewrites are fixed at build time, ADR 0015). Deploy.
@@ -245,9 +245,9 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 08 | Table field type | 07 | done |
 | 09 | MLflow tracing and cost | 01 | done |
 | 10 | Eval harness | 04, 08, 09 | done |
-| 11 | Demo mode and deployment | 07, 10 | done (not deployed yet) |
+| 11 | Demo mode and deployment | 07, 10 | done (hosting deferred to v2) |
 
-**v2:** agent-suggested fields, saved templates, exceptions-only batch review, Postgres, click-to-source highlighting, relevant-page routing, cross-field rules, OpenTelemetry export, retention policies, invoice reconciliation.
+**v2:** a hosted demo (Vercel + Render, config ready), agent-suggested fields, saved templates, exceptions-only batch review, Postgres, click-to-source highlighting, relevant-page routing, cross-field rules, OpenTelemetry export, retention policies, invoice reconciliation.
 
 ## License
 
