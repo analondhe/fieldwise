@@ -1,0 +1,18 @@
+# Render Blueprint for the hosted demo API (ADR 0013, 0025). Demo mode only: recorded runs,
+# uploads refused, no model key. Create it from the Render dashboard: New > Blueprint.
+services:
+  - type: web
+    name: fieldwise-demo-api
+    runtime: docker
+    plan: free                      # sleeps after 15 min idle; the first request wakes it (~1 min)
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false               # deploy on purpose, from the dashboard
+    envVars:
+      - key: FIELDWISE_DEMO
+        value: "1"
+      - key: FIELDWISE_DATA_DIR     # the free plan has no disk; demo runs are temporary anyway
+        value: /tmp/fieldwise
+      - key: PORT                   # tells Render which port the container listens on
+        value: "8000"

@@ -17,6 +17,10 @@ from fieldwise.worker import Worker
 
 def build_model_client(settings: Settings) -> ModelClient:
     """The real model client for the configured provider (ADR 0003, 0018)."""
+    if settings.demo:
+        from fieldwise.demo import ReplayModelClient, load_samples
+
+        return ReplayModelClient(load_samples(settings.demo_dir))
     if settings.model_provider is ModelProvider.OPENROUTER:
         from fieldwise.model_client.openrouter import OpenRouterModelClient
 
@@ -69,6 +73,11 @@ def create_app(
     app.state.storage = storage
     app.state.worker = worker
     app.state.tracer = tracer
+    app.state.samples = {}
+    if settings.demo:
+        from fieldwise.demo import load_samples
+
+        app.state.samples = load_samples(settings.demo_dir)
     install_error_handlers(app)
     app.include_router(router)
     return app

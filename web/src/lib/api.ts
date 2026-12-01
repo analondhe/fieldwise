@@ -196,6 +196,40 @@ export function createRun(files: File[], fields: FieldDefinition[]): Promise<Run
   return request<Run>("/v1/runs", { method: "POST", body: form });
 }
 
+/** A sample PDF with a recorded model answer, for demo mode (ADR 0025). */
+export interface DemoSample {
+  id: string;
+  title: string;
+  description: string;
+  filename: string;
+  page_count: number;
+  fields: FieldDefinition[];
+  model: string;
+  recorded_at: string;
+}
+
+export interface DemoInfo {
+  enabled: boolean;
+  samples: DemoSample[];
+}
+
+export function getDemo(): Promise<DemoInfo> {
+  return request<DemoInfo>("/v1/demo");
+}
+
+/** Start a run on a sample; `fields` are the recorded field names to include. */
+export function createDemoRun(sample: string, fields: string[]): Promise<Run> {
+  return request<Run>("/v1/demo/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sample, fields }),
+  });
+}
+
+export function demoSamplePdfUrl(sampleId: string): string {
+  return `${BASE}/v1/demo/samples/${encodeURIComponent(sampleId)}/pdf`;
+}
+
 export async function listRuns(): Promise<RunSummary[]> {
   return (await request<{ runs: RunSummary[] }>("/v1/runs")).runs;
 }

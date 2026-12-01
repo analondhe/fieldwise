@@ -1,7 +1,10 @@
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Request, Response, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from fieldwise.checks import Status
 from fieldwise.config import Settings
@@ -154,6 +157,13 @@ async def create_run(
 ) -> dict[str, Any]:
     """Create a run from PDFs and field definitions. Processing starts in the background."""
     settings, db, storage, worker = _deps(request)
+    if settings.demo:
+        raise ApiError(
+            403,
+            "demo_mode",
+            "Uploads are turned off in the demo. Start a run on a sample with POST /v1/demo/runs,"
+            " or run Fieldwise yourself to use your own PDFs.",
+        )
     definitions = parse_field_definitions(fields)
 
     files = [f for f in (files or []) if f.filename]
@@ -343,3 +353,87 @@ def export_run(request: Request, run_id: str, format: str = "json") -> Response:
         media_type=_EXPORT_MEDIA_TYPES[fmt],
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# --- demo mode (ADR 0013, 0025) ----------------------------------------------------------
+
+
+class DemoRunRequest(BaseModel):
+    sample: str
+    fields: list[str] | None = None  # recorded fields to include; all when omitted
+
+
+def _sample(request: Request, sample_id: str) -> Any:
+    sample = request.app.state.samples.get(sample_id)
+    if sample is None:
+        raise ApiError(404, "sample_not_found", f"No demo sample with ID {sample_id!r}.")
+    return sample
+
+
+@router.get("/v1/demo")
+def demo_info(request: Request) -> dict[str, Any]:
+    """Whether the API is in demo mode, and the samples a demo run can use."""
+    settings = request.app.state.settings
+    samples = request.app.state.samples.values() if settings.demo else []
+    return {"enabled": settings.demo, "samples": [s.view() for s in samples]}
+
+
+@router.get("/v1/demo/samples/{sample_id}/pdf")
+def demo_sample_pdf(request: Request, sample_id: str) -> FileResponse:
+    """The sample PDF, to view in the browser."""
+    if not request.app.state.settings.demo:
+        raise ApiError(404, "demo_off", "The API is not in demo mode.")
+    sample = _sample(request, sample_id)
+    return FileResponse(
+        sample.pdf_path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{sample.filename}"'},
+    )
+
+
+@router.post("/v1/demo/runs", status_code=202)
+def create_demo_run(request: Request, body: DemoRunRequest) -> dict[str, Any]:
+    """Start a run on a sample PDF with some or all of its recorded fields. The model's
+    recorded answers are replayed; checks, retry choice, review, and export run for real."""
+    settings, db, storage, worker = _deps(request)
+    if not settings.demo:
+        raise ApiError(404, "demo_off", "The API is not in demo mode.")
+    sample = _sample(request, body.sample)
+    recorded = {f.name: f for f in sample.fields}
+    names = body.fields if body.fields is not None else list(recorded)
+    unknown = [n for n in names if n not in recorded]
+    if unknown:
+        raise ApiError(
+            422,
+            "unknown_demo_fields",
+            "The demo can only extract this sample's recorded fields; unknown: "
+            f"{', '.join(unknown)}.",
+        )
+    if not names:
+        raise ApiError(422, "no_fields", "Choose at least one field.")
+
+    _prune_demo_runs(settings, db, storage)
+    run_id, document_id = new_id("run"), new_id("doc")
+    content = sample.pdf_path.read_bytes()
+    document = {
+        "id": document_id,
+        "filename": sample.filename,
+        "stored_path": storage.save_pdf(run_id, document_id, content),
+        "page_count": sample.page_count,
+    }
+    keep = set(names)
+    db.create_run(run_id, [f for f in sample.fields if f.name in keep], [document])
+    view = _run_view(_snapshot(db, run_id))
+    worker.enqueue(run_id)
+    return view
+
+
+def _prune_demo_runs(settings: Settings, db: Database, storage: Storage) -> None:
+    """Delete demo runs older than the age limit, and the oldest beyond the run limit."""
+    cutoff = datetime.now(UTC) - timedelta(hours=settings.demo_run_max_age_hours)
+    runs = db.list_runs(10_000)  # newest first
+    for index, run in enumerate(runs):
+        created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        if created < cutoff or index >= settings.demo_max_runs - 1:
+            if db.delete_run(run["id"]) == "deleted":
+                storage.delete_run(run["id"])

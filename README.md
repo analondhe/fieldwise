@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–10 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. An eval harness measures quality on 10 hand-labeled PDFs ([results](docs/evals.md)). Demo mode and deployment are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **all v1 tickets (01–11) done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. An eval harness measures quality on 10 hand-labeled PDFs ([results](docs/evals.md)). A demo mode replays recorded runs with no model calls, ready to host on Vercel + Render. Live demo: not deployed yet. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -86,6 +86,26 @@ curl -s -X POST localhost:8000/v1/runs/run_…/confirm
 curl -s -OJ "localhost:8000/v1/runs/run_…/export?format=parquet"   # → fieldwise_run_…_parquet.zip
 ```
 
+### Demo mode
+
+Demo mode replays recorded runs of five sample PDFs ([ADR 0025](docs/adr/0025-demo-mode.md)): the model's real answers were recorded once; the checks, review, and exports run live. Uploads are refused, no model is called, and no key is needed. Every page shows a "Demo: recorded runs" banner, and "New run" becomes a sample picker. Try it locally:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build
+```
+
+Re-record the samples after changing the prompt or schema format (real model calls, about $0.02 with Qwen): `cd api && uv run fieldwise-demo record`.
+
+### Deploying the demo
+
+The hosted demo is the API on [Render](https://render.com) (free plan) and the web app on [Vercel](https://vercel.com), both in demo mode with no model key (ADR 0013, 0025).
+
+1. **API on Render.** In the Render dashboard choose **New → Blueprint**, connect this GitHub repo, and apply `render.yaml`. It builds `api/Dockerfile` with `FIELDWISE_DEMO=1` and no keys. Wait for the deploy, then check `https://<your-service>.onrender.com/v1/demo` returns `"enabled": true`.
+2. **Web on Vercel.** **Add New → Project**, import this repo, set **Root Directory** to `web` (framework: Next.js), and add the environment variable `API_URL=https://<your-service>.onrender.com` *before* the first deploy (rewrites are fixed at build time, ADR 0015). Deploy.
+3. Open the Vercel URL: the banner should show, and "New run" should offer the samples.
+
+The free Render plan sleeps after 15 minutes idle: the first visit takes about a minute to wake it (the web app keeps retrying meanwhile), and demo runs vanish when it restarts. Never add a model key to the demo services.
+
 ### Evals
 
 `uv run fieldwise-eval run` (in `api/`) runs the real pipeline on 10 hand-labeled public or fictional PDFs ([`evals/`](evals/README.md)) and reports strict and fuzzy accuracy, how many wrong values the checks caught, the **confident-wrong** count (wrong but `verified`), cost and latency per document, and the worst fields ([ADR 0024](docs/adr/0024-eval-harness.md)). It makes real model calls (about $0.02 per run with Qwen, thinking off). Results are saved to `evals/results/`; compare runs with `uv run fieldwise-eval compare A.json B.json`.
@@ -166,9 +186,10 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 
 | Path | Contents |
 |---|---|
-| `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite), `tests/` |
+| `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite, eval harness, demo replay), `tests/`, `demo/` (recordings and sample PDFs) |
 | `web/` | Next.js app: runs list, new-run screen (multi-PDF upload + field builder), run screen with review grid |
-| `docker-compose.yml` | Local stack: API + web + MLflow |
+| `docker-compose.yml` | Local stack: API + web + MLflow (`docker-compose.demo.yml`: demo mode) |
+| `render.yaml` | Render Blueprint for the hosted demo API |
 | `evals/` | Eval set: hand-labeled PDFs, `golden.yaml`, committed results (harness code in `api/src/fieldwise/evals/`) |
 | `docs/spec/` | Product spec |
 | `docs/adr/` | Architecture decision records |
@@ -204,6 +225,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0022 Table fields](docs/adr/0022-table-fields.md)
   - [0023 Tracing contents and cost tracking](docs/adr/0023-tracing-and-cost.md)
   - [0024 Eval harness and golden set](docs/adr/0024-eval-harness.md)
+  - [0025 Demo mode replays recorded model answers](docs/adr/0025-demo-mode.md)
 - [Eval results](docs/evals.md) and the [eval set](evals/README.md)
 - Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
@@ -223,7 +245,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 08 | Table field type | 07 | done |
 | 09 | MLflow tracing and cost | 01 | done |
 | 10 | Eval harness | 04, 08, 09 | done |
-| 11 | Demo mode and deployment | 07, 10 | — |
+| 11 | Demo mode and deployment | 07, 10 | done (not deployed yet) |
 
 **v2:** agent-suggested fields, saved templates, exceptions-only batch review, Postgres, click-to-source highlighting, relevant-page routing, cross-field rules, OpenTelemetry export, retention policies, invoice reconciliation.
 

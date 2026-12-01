@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     # MLflow tracing (ADR 0012, 0023): on when a tracking URI is set, e.g. http://mlflow:5000.
     mlflow_tracking_uri: str | None = None
     mlflow_experiment: str = "fieldwise"
+    # Demo mode (ADR 0013, 0025): replays recorded runs of sample PDFs; uploads are refused
+    # and no model is called, so no key is needed.
+    demo: bool = False
+    demo_dir: Path = Path("demo")
+    demo_run_max_age_hours: float = 24
+    demo_max_runs: int = 100
     max_files_per_run: int = 20
     max_file_bytes: int = 25 * 1024 * 1024
 

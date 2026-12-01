@@ -1,0 +1,10 @@
+# Demo mode locally, as the hosted demo runs it (ADR 0025):
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build
+# Recorded runs only: uploads are refused, no model is called, and the keys are blanked.
+services:
+  api:
+    environment:
+      FIELDWISE_DEMO: "1"
+      FIELDWISE_DATA_DIR: /tmp/fieldwise-demo
+      ANTHROPIC_API_KEY: ""
+      OPENROUTER_API_KEY: ""

@@ -37,4 +37,5 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Eval** | Running the real pipeline on the golden set and measuring quality, cost, and latency. |
 | **Confident-wrong** | A value that is wrong but has status `verified` — the most dangerous error class; target is zero. |
 | **Catch rate** | Of the wrong values in an eval, the share the checks kept from being `verified` (ADR 0024). |
-| **Demo mode** | Hosted mode that replays recorded runs with no live model calls. |
+| **Demo mode** | Hosted mode that replays recorded runs with no live model calls (ADR 0013, 0025). |
+| **Recording** | The real model's answers (first call and retry) for one demo sample, replayed in demo mode instead of a model call (ADR 0025). |

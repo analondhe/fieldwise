@@ -1,0 +1,202 @@
+{
+  "id": "nist_srm_2387",
+  "title": "Certificate of analysis, 8 pages",
+  "description": "A NIST certificate (public domain): dates on page 1, a table of elements on page 4.",
+  "filename": "nist_srm_2387_certificate.pdf",
+  "page_count": 8,
+  "source": "https://tsapps.nist.gov/srmext/certificates/2387.pdf (downloaded 2026-12-01)",
+  "license": "US government work, public domain",
+  "model": "qwen/qwen3.8-27b",
+  "recorded_at": "2026-12-01",
+  "fields": [
+    {
+      "name": "srm_number",
+      "type": "text",
+      "description": "Standard Reference Material number",
+      "required": false
+    },
+    {
+      "name": "material",
+      "type": "text",
+      "description": "",
+      "required": false
+    },
+    {
+      "name": "issue_date",
+      "type": "date",
+      "description": "Certificate issue date",
+      "required": false
+    },
+    {
+      "name": "certification_expires",
+      "type": "date",
+      "description": "Date the certification is valid until",
+      "required": false
+    },
+    {
+      "name": "jar_mass_g",
+      "type": "number",
+      "description": "Mass of peanut butter in each jar, in grams",
+      "required": false
+    },
+    {
+      "name": "certified_elements",
+      "type": "table",
+      "description": "Table 2, certified mass fraction values for elements",
+      "required": false,
+      "sub_fields": [
+        {
+          "name": "element",
+          "type": "text",
+          "description": "Element name with its symbol",
+          "required": false
+        },
+        {
+          "name": "mass_fraction",
+          "type": "number",
+          "description": "Mass fraction in mg/kg",
+          "required": false
+        },
+        {
+          "name": "uncertainty",
+          "type": "number",
+          "description": "Expanded uncertainty (the number after ±)",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "first": {
+    "output": {
+      "certification_expires": {
+        "page": 1,
+        "source_text": "until 31 December 2029, provided the SRM is handled and stored in accordance",
+        "value": "31 December 2029"
+      },
+      "certified_elements": {
+        "rows": [
+          {
+            "cells": {
+              "element": "Calcium (Ca)",
+              "mass_fraction": "411",
+              "uncertainty": "18"
+            },
+            "page": 4,
+            "source_text": "Calcium (Ca) 411 18"
+          },
+          {
+            "cells": {
+              "element": "Copper (Cu)",
+              "mass_fraction": "4.93",
+              "uncertainty": "0.15"
+            },
+            "page": 4,
+            "source_text": "Copper (Cu) 4.93 0.15"
+          },
+          {
+            "cells": {
+              "element": "Iron (Fe)",
+              "mass_fraction": "16.4",
+              "uncertainty": "0.8"
+            },
+            "page": 4,
+            "source_text": "Iron (Fe) 16.4 0.8"
+          },
+          {
+            "cells": {
+              "element": "Magnesium (Mg)",
+              "mass_fraction": "1680",
+              "uncertainty": "70"
+            },
+            "page": 4,
+            "source_text": "Magnesium (Mg) 1680 70"
+          },
+          {
+            "cells": {
+              "element": "Manganese (Mn)",
+              "mass_fraction": "16.0",
+              "uncertainty": "0.6"
+            },
+            "page": 4,
+            "source_text": "Manganese (Mn) 16.0 0.6"
+          },
+          {
+            "cells": {
+              "element": "Phosphorus (P)",
+              "mass_fraction": "3378",
+              "uncertainty": "92"
+            },
+            "page": 4,
+            "source_text": "Phosphorus (P) 3378 92"
+          },
+          {
+            "cells": {
+              "element": "Potassium (K)",
+              "mass_fraction": "6070",
+              "uncertainty": "200"
+            },
+            "page": 4,
+            "source_text": "Potassium (K) 6070 200"
+          },
+          {
+            "cells": {
+              "element": "Sodium (Na)",
+              "mass_fraction": "4890",
+              "uncertainty": "140"
+            },
+            "page": 4,
+            "source_text": "Sodium (Na) 4890 140"
+          },
+          {
+            "cells": {
+              "element": "Zinc (Zn)",
+              "mass_fraction": "26.3",
+              "uncertainty": "1.1"
+            },
+            "page": 4,
+            "source_text": "Zinc (Zn) 26.3 1.1"
+          }
+        ]
+      },
+      "issue_date": {
+        "page": 1,
+        "source_text": "Certificate Issue Date: 15 January 2020",
+        "value": "15 January 2020"
+      },
+      "jar_mass_g": {
+        "page": 1,
+        "source_text": "A unit of SRM 2387 consists of three",
+        "value": "170"
+      },
+      "material": {
+        "page": 1,
+        "source_text": "Peanut Butter",
+        "value": "Peanut Butter"
+      },
+      "srm_number": {
+        "page": 1,
+        "source_text": "Standard Reference Material 2387",
+        "value": "2387"
+      }
+    },
+    "usage": {
+      "input_tokens": 17239,
+      "output_tokens": 718,
+      "cost_usd": 0.00234096
+    }
+  },
+  "retry": {
+    "output": {
+      "jar_mass_g": {
+        "value": "170",
+        "page": 1,
+        "source_text": "jars of peanut butter containing 170 g each."
+      }
+    },
+    "usage": {
+      "input_tokens": 17200,
+      "output_tokens": 53,
+      "cost_usd": 0.00113588
+    }
+  }
+}

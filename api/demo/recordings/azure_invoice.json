@@ -1,0 +1,228 @@
+{
+  "id": "azure_invoice",
+  "title": "Invoice with line items",
+  "description": "A one-page English invoice with a table of products.",
+  "filename": "azure_interior_invoice.pdf",
+  "page_count": 1,
+  "source": "https://github.com/invoice-x/invoice2data (tests/compare/AzureInterior.pdf)",
+  "license": "MIT; fictional Odoo demo data",
+  "model": "qwen/qwen3.8-27b",
+  "recorded_at": "2026-12-01",
+  "fields": [
+    {
+      "name": "invoice_number",
+      "type": "text",
+      "description": "The invoice number",
+      "required": true
+    },
+    {
+      "name": "invoice_date",
+      "type": "date",
+      "description": "Date the invoice was issued",
+      "required": false
+    },
+    {
+      "name": "due_date",
+      "type": "date",
+      "description": "Date payment is due",
+      "required": false
+    },
+    {
+      "name": "customer_reference",
+      "type": "text",
+      "description": "The customer's reference",
+      "required": false
+    },
+    {
+      "name": "tax",
+      "type": "money",
+      "description": "Total tax amount",
+      "required": false
+    },
+    {
+      "name": "total",
+      "type": "money",
+      "description": "Grand total including tax",
+      "required": true
+    },
+    {
+      "name": "payment_reference",
+      "type": "text",
+      "description": "Communication to use for the payment",
+      "required": false
+    },
+    {
+      "name": "line_items",
+      "type": "table",
+      "description": "Product lines (not subtotal or section heading lines)",
+      "required": false,
+      "sub_fields": [
+        {
+          "name": "description",
+          "type": "text",
+          "description": "Product name without the bracketed code",
+          "required": false
+        },
+        {
+          "name": "quantity",
+          "type": "number",
+          "description": "",
+          "required": false
+        },
+        {
+          "name": "unit_price",
+          "type": "money",
+          "description": "",
+          "required": false
+        },
+        {
+          "name": "amount",
+          "type": "money",
+          "description": "Line amount",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "first": {
+    "output": {
+      "invoice_number": {
+        "value": "INV/2023/03/0008",
+        "page": 1,
+        "source_text": "Invoice INV/2023/03/0008"
+      },
+      "invoice_date": {
+        "value": "03/20/2023",
+        "page": 1,
+        "source_text": "03/20/2023"
+      },
+      "due_date": {
+        "value": "04/04/2023",
+        "page": 1,
+        "source_text": "04/04/2023"
+      },
+      "customer_reference": {
+        "value": "CUSTREF123",
+        "page": 1,
+        "source_text": "CUSTREF123"
+      },
+      "tax": {
+        "value": "$ 16.94",
+        "page": 1,
+        "source_text": "$ 16.94"
+      },
+      "total": {
+        "value": "$ 279.84",
+        "page": 1,
+        "source_text": "$ 279.84"
+      },
+      "payment_reference": {
+        "value": "202309097001",
+        "page": 1,
+        "source_text": "202309097001"
+      },
+      "line_items": {
+        "rows": [
+          {
+            "cells": {
+              "description": "Beeswax XL",
+              "quantity": "1.00",
+              "unit_price": "42.00",
+              "amount": "$ 42.00"
+            },
+            "page": 1,
+            "source_text": "[17589684] Beeswax XL"
+          },
+          {
+            "cells": {
+              "description": "Office Chair",
+              "quantity": "1.00",
+              "unit_price": "70.00",
+              "amount": "$ 70.00"
+            },
+            "page": 1,
+            "source_text": "[FURN_7777] Office Chair"
+          },
+          {
+            "cells": {
+              "description": "Olive Oil",
+              "quantity": "1.00",
+              "unit_price": "1.00",
+              "amount": "$ 0.90"
+            },
+            "page": 1,
+            "source_text": "*987123* Olive Oil"
+          },
+          {
+            "cells": {
+              "description": "Luxury Truffles",
+              "quantity": "15.00",
+              "unit_price": "10.00",
+              "amount": "$ 150.00"
+            },
+            "page": 1,
+            "source_text": "[LUX_TRF] Luxury Truffles"
+          }
+        ]
+      }
+    },
+    "usage": {
+      "input_tokens": 2746,
+      "output_tokens": 738,
+      "cost_usd": 0.0016562
+    }
+  },
+  "retry": {
+    "output": {
+      "line_items": {
+        "rows": [
+          {
+            "cells": {
+              "description": "Beeswax XL Acme beeswax",
+              "quantity": "1.00",
+              "unit_price": "42.00",
+              "amount": "$ 42.00"
+            },
+            "page": 1,
+            "source_text": "[17589684] Beeswax XL 1.00 kg 42.00 0.00 15.00% $ 42.00"
+          },
+          {
+            "cells": {
+              "description": "Office Chair",
+              "quantity": "1.00",
+              "unit_price": "70.00",
+              "amount": "$ 70.00"
+            },
+            "page": 1,
+            "source_text": "[FURN_7777] Office Chair 1.00 Units 70.00 0.00 15.00% $ 70.00"
+          },
+          {
+            "cells": {
+              "description": "Olive Oil",
+              "quantity": "1.00",
+              "unit_price": "1.00",
+              "amount": "$ 0.90"
+            },
+            "page": 1,
+            "source_text": "*987123* Olive Oil 1.00 L 1.00 10.00 15.00% $ 0.90"
+          },
+          {
+            "cells": {
+              "description": "Luxury Truffles",
+              "quantity": "15.00",
+              "unit_price": "10.00",
+              "amount": "$ 150.00"
+            },
+            "page": 1,
+            "source_text": "[LUX_TRF] Luxury Truffles 15.00 g 10.00 0.00 $ 150.00"
+          }
+        ]
+      }
+    },
+    "usage": {
+      "input_tokens": 2741,
+      "output_tokens": 392,
+      "cost_usd": 0.00093278
+    }
+  }
+}

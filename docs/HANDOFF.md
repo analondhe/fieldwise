@@ -10,7 +10,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Tickets 01–10 done (2026-11-28 to 12-01).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files; an MLflow trace per document (Docker Compose, http://localhost:5001) and tokens + cost per document and run; an eval harness (`uv run fieldwise-eval`) on 10 hand-labeled PDFs with committed results (`docs/evals.md`). Not built yet: demo/deploy (11).
+- **Design: complete. All v1 tickets (01–11) done (2026-11-28 to 12-01).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files; an MLflow trace per document (Docker Compose, http://localhost:5001) and tokens + cost per document and run; an eval harness (`uv run fieldwise-eval`) on 10 hand-labeled PDFs with committed results (`docs/evals.md`); demo mode (`FIELDWISE_DEMO=1`) replaying recorded model answers for five samples, with `render.yaml` and Vercel steps. **Not deployed**: the owner deploys (README, "Deploying the demo").
 - Repo: `github.com/analondhe/fieldwise` (public since 2026-11-30, MIT licence). Branch `main`.
 
 ### What exists (tickets 01–08)
@@ -63,7 +63,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - **Tracing:** MLflow, one trace per document; cost from OpenRouter's report or a Claude price table, `null` if unknown ([ADR 0023](adr/0023-tracing-and-cost.md)). OTel exporter is v2.
 - **Testing:** primary seam = HTTP API with a fake model client; real PDFs. UI not auto-tested in v1.
 - **Evals:** 10 hand-labeled public-domain or fictional PDFs (`evals/`), `uv run fieldwise-eval run|compare`; strict + fuzzy (~90%) text match; tables per cell; catch rate and confident-wrong; results committed ([ADR 0024](adr/0024-eval-harness.md), [results](evals.md)). Qwen only (owner's choice): thinking off vs on, not Sonnet vs Haiku.
-- **Demo:** hosted demo replays recorded runs (no live model calls); web on Vercel, API on Render/Fly.io.
+- **Demo:** replays recorded model answers per sample (`api/demo/`, `fieldwise-demo record`); checks/review/export live; uploads refused; web asks `GET /v1/demo`. Web on Vercel, API on Render free plan ([ADR 0025](adr/0025-demo-mode.md)).
 
 ## Ticket order
 
@@ -77,7 +77,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 11 (demo mode and deployment)** — replay recorded runs for preloaded sample PDFs with no live model calls (ADR 0013). Deploying anything needs the owner's OK. Candidate fixes the eval found (not ticketed; ask the owner): German/French month names in the date parser, `$25,000`-style amounts, and row quotes that aren't the row's own line; re-run the eval after any of them.
+**Next step:** v1 is built. Open items for the owner: (1) deploy the demo (README, "Deploying the demo"), then add the live link to the README; (2) the gaps the eval found (German/French month names, `$25,000`-style amounts, row quotes that aren't the row's own line), then re-run the eval; (3) v2 directions in the spec's Out of Scope. After changing the prompt or schema format, re-record the demo (`uv run fieldwise-demo record`).
 
 ## Working preferences of the owner
 
