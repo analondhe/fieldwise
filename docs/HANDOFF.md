@@ -10,7 +10,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 ## Current state
 
-- **Design: complete. Tickets 01–09 done (2026-11-28 to 30).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files; an MLflow trace per document (Docker Compose, http://localhost:5001) and tokens + cost per document and run. Not built yet: eval harness (10), demo/deploy (11).
+- **Design: complete. Tickets 01–10 done (2026-11-28 to 12-01).** Upload up to 20 PDFs + typed fields (with required/pattern/allowed values) → extraction (Claude, or Qwen via OpenRouter) in a background worker → checks → one retry with reasons for non-verified fields → normalized values with all four statuses; review grid (edit/revert, field selection, confirm); JSON/CSV/Parquet exports with lineage; runs list and delete; table fields (line items) with per-cell statuses, a row editor, and per-table export files; an MLflow trace per document (Docker Compose, http://localhost:5001) and tokens + cost per document and run; an eval harness (`uv run fieldwise-eval`) on 10 hand-labeled PDFs with committed results (`docs/evals.md`). Not built yet: demo/deploy (11).
 - Repo: `github.com/analondhe/fieldwise` (public since 2026-11-30, MIT licence). Branch `main`.
 
 ### What exists (tickets 01–08)
@@ -62,7 +62,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 - **Backend:** Python 3.12, FastAPI, uv. Docker Compose for local. Single user, no auth.
 - **Tracing:** MLflow, one trace per document; cost from OpenRouter's report or a Claude price table, `null` if unknown ([ADR 0023](adr/0023-tracing-and-cost.md)). OTel exporter is v2.
 - **Testing:** primary seam = HTTP API with a fake model client; real PDFs. UI not auto-tested in v1.
-- **Evals:** 10 hand-labeled public PDFs of mixed types (find them online; at least invoice + non-invoice, at least one with a table), golden answers file, `make eval`; strict + fuzzy (~90%) text match; report confident-wrong.
+- **Evals:** 10 hand-labeled public-domain or fictional PDFs (`evals/`), `uv run fieldwise-eval run|compare`; strict + fuzzy (~90%) text match; tables per cell; catch rate and confident-wrong; results committed ([ADR 0024](adr/0024-eval-harness.md), [results](evals.md)). Qwen only (owner's choice): thinking off vs on, not Sonnet vs Haiku.
 - **Demo:** hosted demo replays recorded runs (no live model calls); web on Vercel, API on Render/Fly.io.
 
 ## Ticket order
@@ -77,7 +77,7 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 07 + 10 → 11 demo mode & deploy
 ```
 
-**Next step: ticket 10 (eval harness)** — 10 hand-labeled public PDFs (at least one with a table), field accuracy, source-check catch rate, confident-wrong count, cost and latency per document (cost is already stored per document, ADR 0023). Then ticket 11 (demo mode and deployment; deploying needs the owner's OK).
+**Next step: ticket 11 (demo mode and deployment)** — replay recorded runs for preloaded sample PDFs with no live model calls (ADR 0013). Deploying anything needs the owner's OK. Candidate fixes the eval found (not ticketed; ask the owner): German/French month names in the date parser, `$25,000`-style amounts, and row quotes that aren't the row's own line; re-run the eval after any of them.
 
 ## Working preferences of the owner
 
@@ -91,6 +91,6 @@ A PDF extraction agent where the **user picks the fields**. Upload up to 20 PDFs
 
 - Source check vs table layouts: largely solved by the single-line quoting rule (2026-11-29, sample invoice 6/6 verified). The fallback idea (accept a quote whose lines each appear on the page) is no longer needed unless the eval shows otherwise.
 - Qwen sometimes expands abbreviations in quotes ("Rechnungsnummer" for "Rechnungsnr."), which correctly fails the source check; the retry didn't fix it on the German sample. (The German fixture is now a generated fictional invoice with the same text; live results above were on the earlier real one.)
-- Qwen thinking is now off by default (owner's choice, 2026-11-29): same invoice, same 3 verified / 3 unverified, output 381 vs 3,376 tokens, 2 s vs 17 s, ~$0.001 vs ~$0.007. One difference: for `products` it returned the description line "Acme beeswax" instead of the name "Beeswax XL". Confirm accuracy in the eval (ticket 10); compare `FIELDWISE_OPENROUTER_REASONING_EFFORT=none` vs `low`.
+- Qwen thinking is now off by default (owner's choice, 2026-11-29): same invoice, same 3 verified / 3 unverified, output 381 vs 3,376 tokens, 2 s vs 17 s, ~$0.001 vs ~$0.007. One difference: for `products` it returned the description line "Acme beeswax" instead of the name "Beeswax XL". Confirmed by the eval (2026-12-01): thinking off 95.5% vs on 98.7% accurate, 0 confident-wrong in both, at a fifth of the cost; kept off.
 - Dates with non-English month names (`7. Mai 2014`, `20 mars 2023`) are `invalid` because only English names are parsed. Adding German/French/Spanish month names fits ADR 0016 (no ambiguity) — ask the owner whether to add it.
 - Confirm with the owner before anything else outward-facing, such as deploying the demo or linking the project anywhere.

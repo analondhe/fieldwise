@@ -1,0 +1,1725 @@
+{
+  "meta": {
+    "label": "thinking off",
+    "created_at": "2026-12-01T17:58:11+00:00",
+    "provider": "openrouter",
+    "model": "qwen/qwen3.8-27b",
+    "reasoning_effort": "none",
+    "git_commit": "d3bd53b",
+    "documents": 10
+  },
+  "summary": {
+    "documents": 10,
+    "failed_documents": 0,
+    "values": 156,
+    "accuracy_strict": 0.9551,
+    "accuracy_fuzzy": 0.9551,
+    "wrong": 7,
+    "caught": 7,
+    "catch_rate": 1.0,
+    "confident_wrong": 0,
+    "verified_precision": 1.0,
+    "statuses": {
+      "verified": 125,
+      "unverified": 21,
+      "invalid": 6,
+      "missing": 4
+    },
+    "cost_usd": 0.017409,
+    "cost_per_document_usd": 0.001741,
+    "latency_mean_s": 5.49,
+    "latency_max_s": 8.94,
+    "worst_fields": [
+      {
+        "field": "energie_exemple_bill: due_date",
+        "scored": 1,
+        "wrong": 1,
+        "confident_wrong": 0
+      },
+      {
+        "field": "energie_exemple_bill: invoice_date",
+        "scored": 1,
+        "wrong": 1,
+        "confident_wrong": 0
+      },
+      {
+        "field": "energie_exemple_bill: period_start",
+        "scored": 1,
+        "wrong": 1,
+        "confident_wrong": 0
+      },
+      {
+        "field": "irs_w4: max_qualified_tips",
+        "scored": 1,
+        "wrong": 1,
+        "confident_wrong": 0
+      },
+      {
+        "field": "maple_court_lease: pets_allowed",
+        "scored": 1,
+        "wrong": 1,
+        "confident_wrong": 0
+      },
+      {
+        "field": "musterhosting_invoice: invoice_date",
+        "scored": 1,
+        "wrong": 1,
+        "confident_wrong": 0
+      },
+      {
+        "field": "azure_invoice: line_items.description",
+        "scored": 4,
+        "wrong": 1,
+        "confident_wrong": 0
+      }
+    ]
+  },
+  "documents": [
+    {
+      "id": "azure_invoice",
+      "kind": "invoice (English, 1 page, line items)",
+      "state": "done",
+      "error": null,
+      "latency_s": 7.03,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 4061,
+        "output_tokens": 870,
+        "cost_usd": 0.00203475
+      },
+      "retried_fields": [
+        "line_items"
+      ],
+      "scored": 23,
+      "correct_strict": 22,
+      "correct_fuzzy": 22,
+      "wrong": 1,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "invoice_number",
+          "row": null,
+          "expected": "INV/2023/03/0008",
+          "got": "INV/2023/03/0008",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "invoice_date",
+          "row": null,
+          "expected": "2023-03-20",
+          "got": "2023-03-20",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "due_date",
+          "row": null,
+          "expected": "2023-04-04",
+          "got": "2023-04-04",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "customer_reference",
+          "row": null,
+          "expected": "CUSTREF123",
+          "got": "CUSTREF123",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "tax",
+          "row": null,
+          "expected": "16.94",
+          "got": "16.94",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "total",
+          "row": null,
+          "expected": "279.84",
+          "got": "279.84",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "payment_reference",
+          "row": null,
+          "expected": "202309097001",
+          "got": "202309097001",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 0,
+          "expected": "Beeswax XL",
+          "got": "Beeswax XL Acme beeswax",
+          "status": "unverified",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "line_items.quantity",
+          "row": 0,
+          "expected": 1,
+          "got": 1,
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.unit_price",
+          "row": 0,
+          "expected": "42.00",
+          "got": "42.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 0,
+          "expected": "42.00",
+          "got": "42.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 1,
+          "expected": "Office Chair",
+          "got": "Office Chair",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.quantity",
+          "row": 1,
+          "expected": 1,
+          "got": 1,
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.unit_price",
+          "row": 1,
+          "expected": "70.00",
+          "got": "70.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 1,
+          "expected": "70.00",
+          "got": "70.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 2,
+          "expected": "Olive Oil",
+          "got": "Olive Oil",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.quantity",
+          "row": 2,
+          "expected": 1,
+          "got": 1,
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.unit_price",
+          "row": 2,
+          "expected": "1.00",
+          "got": "1.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 2,
+          "expected": "0.90",
+          "got": "0.90",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 3,
+          "expected": "Luxury Truffles",
+          "got": "Luxury Truffles",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.quantity",
+          "row": 3,
+          "expected": 15,
+          "got": 15,
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.unit_price",
+          "row": 3,
+          "expected": "10.00",
+          "got": "10.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 3,
+          "expected": "150.00",
+          "got": "150.00",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "azure_invoice_scanned",
+      "kind": "scanned invoice (no text layer)",
+      "state": "done",
+      "error": null,
+      "latency_s": 2.73,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 5454,
+        "output_tokens": 332,
+        "cost_usd": 0.00097796
+      },
+      "retried_fields": [
+        "invoice_date",
+        "invoice_number",
+        "total"
+      ],
+      "scored": 3,
+      "correct_strict": 3,
+      "correct_fuzzy": 3,
+      "wrong": 0,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "invoice_number",
+          "row": null,
+          "expected": "INV/2023/03/0008",
+          "got": "INV/2023/03/0008",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "invoice_date",
+          "row": null,
+          "expected": "2023-03-20",
+          "got": "2023-03-20",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "total",
+          "row": null,
+          "expected": "279.84",
+          "got": "279.84",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "musterhosting_invoice",
+      "kind": "invoice (German, 2 pages, line items across pages)",
+      "state": "done",
+      "error": null,
+      "latency_s": 6.66,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 6961,
+        "output_tokens": 746,
+        "cost_usd": 0.0016443999999999999
+      },
+      "retried_fields": [
+        "invoice_date",
+        "invoice_number"
+      ],
+      "scored": 19,
+      "correct_strict": 18,
+      "correct_fuzzy": 18,
+      "wrong": 1,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "invoice_number",
+          "row": null,
+          "expected": "30064443",
+          "got": "30064443",
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "customer_number",
+          "row": null,
+          "expected": "47774",
+          "got": "47774",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "invoice_date",
+          "row": null,
+          "expected": "2014-05-07",
+          "got": null,
+          "status": "invalid",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "payment_due_date",
+          "row": null,
+          "expected": "2014-05-21",
+          "got": "2014-05-21",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "total",
+          "row": null,
+          "expected": "34.73",
+          "got": "34.73",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 0,
+          "expected": "Small Business StandardExchange 2010",
+          "got": "Small Business StandardExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 0,
+          "expected": "3.89",
+          "got": "3.89",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 1,
+          "expected": "Small Business QualityExchange 2010",
+          "got": "Small Business QualityExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 1,
+          "expected": "5.39",
+          "got": "5.39",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 2,
+          "expected": "Small Business QualityExchange 2010",
+          "got": "Small Business QualityExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 2,
+          "expected": "5.39",
+          "got": "5.39",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 3,
+          "expected": "Small Business QualityExchange 2010",
+          "got": "Small Business QualityExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 3,
+          "expected": "5.39",
+          "got": "5.39",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 4,
+          "expected": "Small Business QualityExchange 2010",
+          "got": "Small Business QualityExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 4,
+          "expected": "5.39",
+          "got": "5.39",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 5,
+          "expected": "Small Business QualityExchange 2010",
+          "got": "Small Business QualityExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 5,
+          "expected": "5.39",
+          "got": "5.39",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.description",
+          "row": 6,
+          "expected": "Small Business StandardExchange 2010",
+          "got": "Small Business StandardExchange 2010",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "line_items.amount",
+          "row": 6,
+          "expected": "3.89",
+          "got": "3.89",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "brightside_receipt",
+      "kind": "receipt (English, narrow)",
+      "state": "done",
+      "error": null,
+      "latency_s": 1.88,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 2429,
+        "output_tokens": 722,
+        "cost_usd": 0.0015608599999999999
+      },
+      "retried_fields": [
+        "purchase_date"
+      ],
+      "scored": 18,
+      "correct_strict": 18,
+      "correct_fuzzy": 18,
+      "wrong": 0,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "merchant_name",
+          "row": null,
+          "expected": "BRIGHTSIDE HARDWARE",
+          "got": "BRIGHTSIDE HARDWARE",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "purchase_date",
+          "row": null,
+          "expected": "2026-03-14",
+          "got": "2026-03-14",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "receipt_number",
+          "row": null,
+          "expected": "R-0412-58817",
+          "got": "R-0412-58817",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "tax",
+          "row": null,
+          "expected": "3.30",
+          "got": "3.30",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "total",
+          "row": null,
+          "expected": "47.23",
+          "got": "47.23",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "card_last_four",
+          "row": null,
+          "expected": "4417",
+          "got": "4417",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.quantity",
+          "row": 0,
+          "expected": 2,
+          "got": 2,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.description",
+          "row": 0,
+          "expected": "Wood screws 3in box",
+          "got": "Wood screws 3in box",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.amount",
+          "row": 0,
+          "expected": "13.98",
+          "got": "13.98",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.quantity",
+          "row": 1,
+          "expected": 1,
+          "got": 1,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.description",
+          "row": 1,
+          "expected": "Claw hammer 16oz",
+          "got": "Claw hammer 16oz",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.amount",
+          "row": 1,
+          "expected": "17.49",
+          "got": "17.49",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.quantity",
+          "row": 2,
+          "expected": 3,
+          "got": 3,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.description",
+          "row": 2,
+          "expected": "Sandpaper sheet 120 grit",
+          "got": "Sandpaper sheet 120 grit",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.amount",
+          "row": 2,
+          "expected": "4.47",
+          "got": "4.47",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.quantity",
+          "row": 3,
+          "expected": 1,
+          "got": 1,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.description",
+          "row": 3,
+          "expected": "Painter's tape 2in",
+          "got": "Painter's tape 2in",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "items.amount",
+          "row": 3,
+          "expected": "7.99",
+          "got": "7.99",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "energie_exemple_bill",
+      "kind": "utility bill (French)",
+      "state": "done",
+      "error": null,
+      "latency_s": 5.04,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 5468,
+        "output_tokens": 585,
+        "cost_usd": 0.00147468
+      },
+      "retried_fields": [
+        "due_date",
+        "invoice_date",
+        "period_start"
+      ],
+      "scored": 8,
+      "correct_strict": 5,
+      "correct_fuzzy": 5,
+      "wrong": 3,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "invoice_number",
+          "row": null,
+          "expected": "FE-2026-004127",
+          "got": "FE-2026-004127",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "customer_reference",
+          "row": null,
+          "expected": "CL-778 204",
+          "got": "CL-778 204",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "invoice_date",
+          "row": null,
+          "expected": "2026-02-03",
+          "got": null,
+          "status": "invalid",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "period_start",
+          "row": null,
+          "expected": "2026-01-01",
+          "got": null,
+          "status": "invalid",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "consumption_kwh",
+          "row": null,
+          "expected": 412,
+          "got": 412,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "total",
+          "row": null,
+          "expected": "128.40",
+          "got": "128.40",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "due_date",
+          "row": null,
+          "expected": "2026-02-18",
+          "got": null,
+          "status": "invalid",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "payment_method",
+          "row": null,
+          "expected": "prélèvement automatique",
+          "got": "prélèvement automatique",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "northwind_statement",
+      "kind": "bank statement (English, transactions table)",
+      "state": "done",
+      "error": null,
+      "latency_s": 8.94,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 4389,
+        "output_tokens": 874,
+        "cost_usd": 0.00160915
+      },
+      "retried_fields": [
+        "interest_rate"
+      ],
+      "scored": 31,
+      "correct_strict": 31,
+      "correct_fuzzy": 31,
+      "wrong": 0,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "account_holder",
+          "row": null,
+          "expected": "Jordan Example",
+          "got": "Jordan Example",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "account_number",
+          "row": null,
+          "expected": "****4821",
+          "got": "****4821",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "period_start",
+          "row": null,
+          "expected": "2026-02-01",
+          "got": "2026-02-01",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "period_end",
+          "row": null,
+          "expected": "2026-02-28",
+          "got": "2026-02-28",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "opening_balance",
+          "row": null,
+          "expected": "2310.55",
+          "got": "2310.55",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "closing_balance",
+          "row": null,
+          "expected": "2085.32",
+          "got": "2085.32",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "interest_rate",
+          "row": null,
+          "expected": null,
+          "got": null,
+          "status": "missing",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 0,
+          "expected": "Feb 2",
+          "got": "Feb 2",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 0,
+          "expected": "Payroll deposit - Example Logistics",
+          "got": "Payroll deposit - Example Logistics",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 0,
+          "expected": "1840.00",
+          "got": "1840.00",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 1,
+          "expected": "Feb 3",
+          "got": "Feb 3",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 1,
+          "expected": "Rent payment - Maple Court Homes",
+          "got": "Rent payment - Maple Court Homes",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 1,
+          "expected": "-1450.00",
+          "got": "-1450.00",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 2,
+          "expected": "Feb 9",
+          "got": "Feb 9",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 2,
+          "expected": "Grocery - Greenleaf Market",
+          "got": "Grocery - Greenleaf Market",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 2,
+          "expected": "-86.41",
+          "got": "-86.41",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 3,
+          "expected": "Feb 14",
+          "got": "Feb 14",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 3,
+          "expected": "Utility - Riverton Water",
+          "got": "Utility - Riverton Water",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 3,
+          "expected": "-42.18",
+          "got": "-42.18",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 4,
+          "expected": "Feb 20",
+          "got": "Feb 20",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 4,
+          "expected": "Transfer to savings",
+          "got": "Transfer to savings",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 4,
+          "expected": "-500.00",
+          "got": "-500.00",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 5,
+          "expected": "Feb 26",
+          "got": "Feb 26",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 5,
+          "expected": "Card refund - Brightside Hardware",
+          "got": "Card refund - Brightside Hardware",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 5,
+          "expected": "17.49",
+          "got": "17.49",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 6,
+          "expected": "Feb 28",
+          "got": "Feb 28",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 6,
+          "expected": "Monthly service fee",
+          "got": "Monthly service fee",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 6,
+          "expected": "-5.00",
+          "got": "-5.00",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.date",
+          "row": 7,
+          "expected": "Feb 28",
+          "got": "Feb 28",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.description",
+          "row": 7,
+          "expected": "Interest paid",
+          "got": "Interest paid",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "transactions.amount",
+          "row": 7,
+          "expected": "0.87",
+          "got": "0.87",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "maple_court_lease",
+      "kind": "lease summary (English prose, 2 pages)",
+      "state": "done",
+      "error": null,
+      "latency_s": 5.7,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 9446,
+        "output_tokens": 624,
+        "cost_usd": 0.00134004
+      },
+      "retried_fields": [
+        "parking_fee",
+        "pets_allowed"
+      ],
+      "scored": 10,
+      "correct_strict": 9,
+      "correct_fuzzy": 9,
+      "wrong": 1,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "landlord",
+          "row": null,
+          "expected": "Maple Court Homes LLC",
+          "got": "Maple Court Homes LLC",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "tenant",
+          "row": null,
+          "expected": "Riley Sample",
+          "got": "Riley Sample",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "lease_start",
+          "row": null,
+          "expected": "2026-06-01",
+          "got": "2026-06-01",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "term_months",
+          "row": null,
+          "expected": 12,
+          "got": 12,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "monthly_rent",
+          "row": null,
+          "expected": "1850.00",
+          "got": "1850.00",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "security_deposit",
+          "row": null,
+          "expected": "2775.00",
+          "got": "2775.00",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "pets_allowed",
+          "row": null,
+          "expected": false,
+          "got": null,
+          "status": "invalid",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "utilities_paid_by_landlord",
+          "row": null,
+          "expected": [
+            "water",
+            "trash collection"
+          ],
+          "got": [
+            "water",
+            "trash collection"
+          ],
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "parking_fee",
+          "row": null,
+          "expected": null,
+          "got": null,
+          "status": "missing",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "signed_date",
+          "row": null,
+          "expected": "2026-05-12",
+          "got": "2026-05-12",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "irs_w9",
+      "kind": "blank government form (6 pages)",
+      "state": "done",
+      "error": null,
+      "latency_s": 7.1,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 26024,
+        "output_tokens": 267,
+        "cost_usd": 0.0020847599999999997
+      },
+      "retried_fields": [
+        "backup_withholding_rate",
+        "taxpayer_name"
+      ],
+      "scored": 5,
+      "correct_strict": 5,
+      "correct_fuzzy": 5,
+      "wrong": 0,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "form_number",
+          "row": null,
+          "expected": "W-9",
+          "got": "W-9",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "revision",
+          "row": null,
+          "expected": "March 2024",
+          "got": "March 2024",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "catalog_number",
+          "row": null,
+          "expected": "10231X",
+          "got": "10231X",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "backup_withholding_rate",
+          "row": null,
+          "expected": 24,
+          "got": 24,
+          "status": "unverified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "taxpayer_name",
+          "row": null,
+          "expected": null,
+          "got": null,
+          "status": "missing",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "irs_w4",
+      "kind": "blank government form (5 pages)",
+      "state": "done",
+      "error": null,
+      "latency_s": 5.09,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 21896,
+        "output_tokens": 408,
+        "cost_usd": 0.00211344
+      },
+      "retried_fields": [
+        "employee_name",
+        "max_qualified_tips"
+      ],
+      "scored": 7,
+      "correct_strict": 6,
+      "correct_fuzzy": 6,
+      "wrong": 1,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "form_number",
+          "row": null,
+          "expected": "W-4",
+          "got": "W-4",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "tax_year",
+          "row": null,
+          "expected": 2026,
+          "got": 2026,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "omb_number",
+          "row": null,
+          "expected": "1545-0074",
+          "got": "1545-0074",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "catalog_number",
+          "row": null,
+          "expected": "10220Q",
+          "got": "10220Q",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "max_qualified_tips",
+          "row": null,
+          "expected": "25000",
+          "got": null,
+          "status": "invalid",
+          "strict": false,
+          "fuzzy": false
+        },
+        {
+          "field": "ssa_phone",
+          "row": null,
+          "expected": "800-772-1213",
+          "got": "800-772-1213",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "employee_name",
+          "row": null,
+          "expected": null,
+          "got": null,
+          "status": "missing",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    },
+    {
+      "id": "nist_srm_2387",
+      "kind": "certificate of analysis (8 pages, tables)",
+      "state": "done",
+      "error": null,
+      "latency_s": 4.71,
+      "usage": {
+        "model": "qwen/qwen3.8-27b",
+        "input_tokens": 17239,
+        "output_tokens": 783,
+        "cost_usd": 0.00256902
+      },
+      "retried_fields": [],
+      "scored": 32,
+      "correct_strict": 32,
+      "correct_fuzzy": 32,
+      "wrong": 0,
+      "confident_wrong": 0,
+      "values": [
+        {
+          "field": "srm_number",
+          "row": null,
+          "expected": "2387",
+          "got": "2387",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "material",
+          "row": null,
+          "expected": "Peanut Butter",
+          "got": "Peanut Butter",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "issue_date",
+          "row": null,
+          "expected": "2020-01-15",
+          "got": "2020-01-15",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certification_expires",
+          "row": null,
+          "expected": "2029-12-31",
+          "got": "2029-12-31",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "jar_mass_g",
+          "row": null,
+          "expected": 170,
+          "got": 170,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 0,
+          "expected": "Calcium (Ca)",
+          "got": "Calcium (Ca)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 0,
+          "expected": 411,
+          "got": 411,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 0,
+          "expected": 18,
+          "got": 18,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 1,
+          "expected": "Copper (Cu)",
+          "got": "Copper (Cu)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 1,
+          "expected": 4.93,
+          "got": 4.93,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 1,
+          "expected": 0.15,
+          "got": 0.15,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 2,
+          "expected": "Iron (Fe)",
+          "got": "Iron (Fe)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 2,
+          "expected": 16.4,
+          "got": 16.4,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 2,
+          "expected": 0.8,
+          "got": 0.8,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 3,
+          "expected": "Magnesium (Mg)",
+          "got": "Magnesium (Mg)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 3,
+          "expected": 1680,
+          "got": 1680,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 3,
+          "expected": 70,
+          "got": 70,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 4,
+          "expected": "Manganese (Mn)",
+          "got": "Manganese (Mn)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 4,
+          "expected": 16.0,
+          "got": 16,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 4,
+          "expected": 0.6,
+          "got": 0.6,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 5,
+          "expected": "Phosphorus (P)",
+          "got": "Phosphorus (P)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 5,
+          "expected": 3378,
+          "got": 3378,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 5,
+          "expected": 92,
+          "got": 92,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 6,
+          "expected": "Potassium (K)",
+          "got": "Potassium (K)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 6,
+          "expected": 6070,
+          "got": 6070,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 6,
+          "expected": 200,
+          "got": 200,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 7,
+          "expected": "Sodium (Na)",
+          "got": "Sodium (Na)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 7,
+          "expected": 4890,
+          "got": 4890,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 7,
+          "expected": 140,
+          "got": 140,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.element",
+          "row": 8,
+          "expected": "Zinc (Zn)",
+          "got": "Zinc (Zn)",
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.mass_fraction",
+          "row": 8,
+          "expected": 26.3,
+          "got": 26.3,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        },
+        {
+          "field": "certified_elements.uncertainty",
+          "row": 8,
+          "expected": 1.1,
+          "got": 1.1,
+          "status": "verified",
+          "strict": true,
+          "fuzzy": true
+        }
+      ]
+    }
+  ]
+}

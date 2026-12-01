@@ -2,7 +2,7 @@
 
 Extract only the fields you choose from any PDF, with every value verified against the source document, reviewed by you, and exported as JSON, CSV, or Parquet.
 
-> Status: **tickets 01–09 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. The eval harness is next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
+> Status: **tickets 01–10 done**: upload up to 20 PDFs per run, define typed fields with constraints, extract with Claude or Qwen (OpenRouter), see normalized values with code-assigned statuses (`verified` only when the value is quoted from the PDF's own text); fields that aren't verified are retried once, with the reason. Review results in a grid (edit, exclude fields, confirm), then export JSON, CSV, or Parquet; past runs are listed and can be deleted. Table fields (e.g. line items) get per-cell statuses, a row editor, and their own export file. Every extraction is traced in MLflow, and each document's token use and cost are shown. An eval harness measures quality on 10 hand-labeled PDFs ([results](docs/evals.md)). Demo mode and deployment are next. See the [v1 spec](docs/spec/v1.md) and [tickets](.scratch/fieldwise-v1/issues/).
 
 ## Quick start
 
@@ -86,6 +86,19 @@ curl -s -X POST localhost:8000/v1/runs/run_…/confirm
 curl -s -OJ "localhost:8000/v1/runs/run_…/export?format=parquet"   # → fieldwise_run_…_parquet.zip
 ```
 
+### Evals
+
+`uv run fieldwise-eval run` (in `api/`) runs the real pipeline on 10 hand-labeled public or fictional PDFs ([`evals/`](evals/README.md)) and reports strict and fuzzy accuracy, how many wrong values the checks caught, the **confident-wrong** count (wrong but `verified`), cost and latency per document, and the worst fields ([ADR 0024](docs/adr/0024-eval-harness.md)). It makes real model calls (about $0.02 per run with Qwen, thinking off). Results are saved to `evals/results/`; compare runs with `uv run fieldwise-eval compare A.json B.json`.
+
+Latest ([docs/evals.md](docs/evals.md)), Qwen3.8-27B on 156 values:
+
+| | Thinking off (default) | Thinking on |
+|---|---|---|
+| Accuracy (strict = fuzzy) | 95.5% | 98.7% |
+| Wrong values caught by the checks | 7 of 7 | 2 of 2 |
+| Confident-wrong | **0** | **0** |
+| Cost / latency per document | $0.0017 / 5.5 s | $0.0091 / 12.1 s |
+
 ### Reading traces
 
 With Docker Compose, every document extraction is traced in MLflow ([ADR 0023](docs/adr/0023-tracing-and-cost.md)). Open http://localhost:5001, choose the **fieldwise** experiment, then the **Traces** tab. There is one trace per document; search or filter by the `run_id`, `document_id`, or `filename` tags (copy the run ID from the run page). A trace shows:
@@ -155,8 +168,8 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 |---|---|
 | `api/` | FastAPI service: `src/fieldwise/` (routes, field definitions, model client, worker, SQLite), `tests/` |
 | `web/` | Next.js app: runs list, new-run screen (multi-PDF upload + field builder), run screen with review grid |
-| `docker-compose.yml` | Local stack: API + web |
-| `evals/` | Golden set and eval harness (ticket 10; placeholder) |
+| `docker-compose.yml` | Local stack: API + web + MLflow |
+| `evals/` | Eval set: hand-labeled PDFs, `golden.yaml`, committed results (harness code in `api/src/fieldwise/evals/`) |
 | `docs/spec/` | Product spec |
 | `docs/adr/` | Architecture decision records |
 | `docs/GLOSSARY.md` | Domain vocabulary |
@@ -190,6 +203,8 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
   - [0021 Export details](docs/adr/0021-export-details.md)
   - [0022 Table fields](docs/adr/0022-table-fields.md)
   - [0023 Tracing contents and cost tracking](docs/adr/0023-tracing-and-cost.md)
+  - [0024 Eval harness and golden set](docs/adr/0024-eval-harness.md)
+- [Eval results](docs/evals.md) and the [eval set](evals/README.md)
 - Research: [Open-weight and OpenRouter models for PDF extraction](docs/research/2026-11-29-pdf-extraction-models.md)
 
 ## Roadmap
@@ -207,7 +222,7 @@ upload PDFs (≤20) ──► define fields ──► for each document, one at 
 | 07 | Exports and output filter | 06 | done |
 | 08 | Table field type | 07 | done |
 | 09 | MLflow tracing and cost | 01 | done |
-| 10 | Eval harness | 04, 08, 09 | — |
+| 10 | Eval harness | 04, 08, 09 | done |
 | 11 | Demo mode and deployment | 07, 10 | — |
 
 **v2:** agent-suggested fields, saved templates, exceptions-only batch review, Postgres, click-to-source highlighting, relevant-page routing, cross-field rules, OpenTelemetry export, retention policies, invoice reconciliation.

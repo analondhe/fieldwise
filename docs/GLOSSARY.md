@@ -33,7 +33,8 @@ Domain terms used across Fieldwise code, docs, and tickets. Use these words cons
 | **Model client** | The provider-agnostic interface to the extraction model; Claude in production, a fake in tests. |
 | **Trace** | MLflow's record of one document's extraction: model calls with prompts, raw answers, tokens and cost, then every check and the retry (ADR 0023). Never holds the PDF. |
 | **Usage** | A document's or run's input tokens, output tokens, and cost in USD over all its model calls, the retry included; cost is `null` when the model's price is unknown (ADR 0023). |
-| **Golden set** | Hand-labeled PDFs with expected values used by the eval harness. |
+| **Golden set** | Hand-labeled PDFs with expected values used by the eval harness (`evals/golden.yaml`). |
 | **Eval** | Running the real pipeline on the golden set and measuring quality, cost, and latency. |
 | **Confident-wrong** | A value that is wrong but has status `verified` — the most dangerous error class; target is zero. |
+| **Catch rate** | Of the wrong values in an eval, the share the checks kept from being `verified` (ADR 0024). |
 | **Demo mode** | Hosted mode that replays recorded runs with no live model calls. |
